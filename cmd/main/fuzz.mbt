@@ -138,9 +138,26 @@ fn fuzz_seed(seed : Int32, steps : Int32) -> (Bool, String, Int32) {
       )
     }
   }
+  // Folded replicas keep working: typing into them must still converge.
   let after_who = names[rng.below(4)]
   s.type_text(after_who, 0, "Z")
   ignore(s.sync_all())
+  // A replica that reconnects to a folded room is rebuilt from the newest
+  // snapshot. That rebuild is an explicit reconnect step, not a side effect of
+  // syncing: rebuilding a laggard while others keep typing would re-inject base
+  // operations as fresh inserts.
+  s.join("late", 900 + seed)
+  ignore(s.rejoin("late", names[0]))
+  ignore(s.sync_all())
+  let latest = s.peer(names[0])
+  let late = s.peer("late")
+  if late.text() != latest.text() || late.epoch() != latest.epoch() {
+    return (
+      false,
+      "seed \{seed}: the reconnected replica did not adopt the folded room",
+      0,
+    )
+  }
   let want_after = s.peer(names[0]).fingerprint()
   for name in names {
     let d = s.peer(name)
@@ -151,6 +168,13 @@ fn fuzz_seed(seed : Int32, steps : Int32) -> (Bool, String, Int32) {
         0,
       )
     }
+  }
+  if !s.converged() {
+    return (
+      false,
+      "seed \{seed}: the room did not converge after the late join",
+      0,
+    )
   }
   (true, "seed \{seed} ok", undo_live)
 }
@@ -173,6 +197,6 @@ fn fuzz(count : Int32) -> Unit {
     "properties held: \{passed}/\{count} seeds · 120 steps each · \{undo_rounds} undo rounds shipped",
   )
   println(
-    "what was checked: convergence, invariants, pending drain, snapshot round-trip, compaction",
+    "what was checked: convergence, invariants, pending drain, snapshot round-trip, compaction, cross-epoch reconnect",
   )
 }

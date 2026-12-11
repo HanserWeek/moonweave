@@ -42,7 +42,7 @@ MoonWeave 走 local-first 路线：**每次按键就是一条不可变的操作�
 | 快照与分享 | 整个文档可编码成 hex 字符串，复制粘贴即可分享，`absorb` 校验后还原 |
 | 无 panic 解码 | 随机字节、按位翻转、逐前缀截断三种模糊测试下解码器只会返回错误 |
 | 跨标签页实时协作 | 浏览器 Demo 用 BroadcastChannel + localStorage 在真实标签页之间传帧，合并仍在 MoonBit 里 |
-"| 墓碑回收 | `Session::compact()` 在全体副本收敛后把历史折叠成一个 base：墓碑归零、快照变小；跨代用整包快照拉起落后副本，用增量会被测试挡住 |`n| 属性模糊测试 | 4 副本随机编辑/删除/撤销/快照/部分投递，24 组投递顺序验证顺序无关性；`minimize` 能把失败缩到最短前缀 |
+"| 墓碑回收 | `Session::compact()` 在全体副本收敛后把历史折叠成一个 base：墓碑归零、快照变小；跨代重连走 `Session::rejoin`（快照替换 + 对齐 id 空间），用增量会被测试挡住 |`n| 属性模糊测试 | 4 副本随机编辑/删除/撤销/快照/部分投递，24 组投递顺序验证顺序无关性；`minimize` 能把失败缩到最短前缀 |
 | 多平台 | 纯 MoonBit，wasm / js / native 目标均可跑，无平台相关代码 |
 
 ## 快速开始
@@ -57,7 +57,7 @@ moon run cmd/main -- chaos   # 50 个随机分区种子的收敛压测
 moon run cmd/main -- fuzz    # 属性模糊测试：200 组种子 + 乱序重放
 moon run cmd/main -- minimize 2  # 把某个种子的顺序依赖缩到最短前缀
 moon run cmd/main -- bench   # 热路径基准 + 压缩前后的体积对比
-moon run cmd/main -- compact # 墓碑回收：折叠历史前后的字节数
+moon run cmd/main -- compact # 墓碑回收：折叠历史前后的字节数，以及折叠后有人重连
 moon run examples            # 三个十行用法：断网合并 / 快照往返 / 五人房间
 ```
 

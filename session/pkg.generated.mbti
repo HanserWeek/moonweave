@@ -25,6 +25,8 @@ pub fn Session::aware_frame(Self) -> Array[Byte]
 pub fn Session::compact(Self) -> Int32
 pub fn Session::converged(Self) -> Bool
 pub fn Session::delete(Self, String, Int32, Int32) -> Unit
+pub fn Session::epochs_agree(Self) -> Bool
+pub fn Session::heal_epochs(Self) -> Int32
 pub fn Session::history(Self) -> Array[String]
 pub fn Session::join(Self, String, Int32) -> Unit
 pub fn Session::leave(Self, String) -> Bool
@@ -37,6 +39,7 @@ pub fn Session::peers(Self) -> Array[String]
 pub fn Session::presence(Self) -> Array[@aware.Peer]
 pub fn Session::prune_presence(Self) -> Int32
 pub fn Session::redo(Self, String) -> Array[@crdt.Op]
+pub fn Session::rejoin(Self, String, String) -> Int32
 pub fn Session::report(Self) -> String
 pub fn Session::save(Self, String) -> Array[Byte]
 pub fn Session::set_cursor(Self, String, Int32) -> Unit

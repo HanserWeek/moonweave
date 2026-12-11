@@ -255,6 +255,24 @@ pub fn Session::load(
 pub fn Session::sync(self : Session, from : String, to : String) -> Int32 {
   let source = self.peer(from)
   let target = self.peer(to)
+  // Different fold counts mean different id spaces. Shipping a delta across that
+  // boundary would either strand the laggard's operations in `pending` or paste the
+  // folded base on top of text it already has. Refuse, and let `sync_all` rebuild.
+  if source.epoch() != target.epoch() {
+    self.log.push(
+      "sync \{from} -> \{to}: refused, epochs \{source.epoch()}/\{target.epoch()} differ",
+    )
+    return 0
+  }
+  // Different fold counts mean different id spaces. Shipping a delta across that
+  // boundary would either strand the laggard's operations in `pending` or paste the
+  // folded base on top of text it already has. Refuse, and let `sync_all` rebuild.
+  if source.epoch() != target.epoch() {
+    self.log.push(
+      "sync \{from} -> \{to}: refused, epochs \{source.epoch()}/\{target.epoch()} differ",
+    )
+    return 0
+  }
   // Known-set diff, not a state vector: a peer that missed a frame in the middle
   // of another replica's stream advertises a high-water mark past the hole, and a
   // state vector would skip those operations forever. See Doc::has_op.
@@ -285,6 +303,10 @@ pub fn Session::sync(self : Session, from : String, to : String) -> Int32 {
 ///|
 /// Sync every pair in both directions until no replica is missing anything.
 pub fn Session::sync_all(self : Session) -> Int32 {
+  // Deliberately no automatic healing here. Rebuilding a laggard while other
+  // replicas keep typing can re-inject base operations as fresh inserts, so
+  // crossing an epoch boundary is an explicit reconnect (`Session::rejoin`), not
+  // something a sync pass does behind the user's back.
   let mut rounds = 0
   let mut moving = true
   while moving && rounds < 8 {

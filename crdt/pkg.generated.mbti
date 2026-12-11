@@ -52,6 +52,8 @@ pub struct Doc {
   base : Map[Int32, Int32]
   mut epoch : Int32
 }
+pub fn Doc::adopt_base(Self, Array[(Int32, Int32)]) -> Unit
+pub fn Doc::adopt_state_vector(Self, Array[(Int32, Int32)]) -> Unit
 pub fn Doc::apply_batch(Self, Array[Op]) -> Int32
 pub fn Doc::apply_op(Self, Op) -> Bool
 pub fn Doc::base_ops(Self) -> Array[Op]
@@ -87,6 +89,7 @@ pub fn Doc::pending(Self) -> Int32
 pub fn Doc::redo(Self) -> Array[Op]
 pub fn Doc::redo_depth(Self) -> Int32
 pub fn Doc::replica(Self) -> Int32
+pub fn Doc::set_epoch(Self, Int32) -> Unit
 pub fn Doc::set_meta(Self, String, String) -> Op
 pub fn Doc::slab_size(Self) -> Int32
 pub fn Doc::state_vector(Self) -> Array[(Int32, Int32)]

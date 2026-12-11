@@ -57,4 +57,22 @@ pub fn compact() -> Unit {
   println(
     "converged after editing: \{s.converged()}  pending \{s.peer("alice").pending()}/\{s.peer("bob").pending()}",
   )
+  // A replica that was away when the fold happened cannot be repaired with
+  // deltas: its anchors point at ids that no longer exist. The reconnect is an
+  // explicit step, and it is visible in the log.
+  println("")
+  println("--- a replica reconnects after the fold ---")
+  s.join("carol", 77)
+  ignore(s.type_text("carol", 0, "C: "))
+  println("carol typed against the folded ids: \"\{s.peer("carol").text()}\"")
+  let bytes = s.rejoin("carol", "alice")
+  ignore(s.sync_all())
+  println(
+    "rejoin cost \{bytes} B -> carol epoch \{s.peer("carol").epoch()}  converged \{s.converged()}  carol = \"" +
+    s.peer("carol").text() +
+    "\"",
+  )
+  println(
+    "lost on purpose: whatever carol wrote after the fold (it had no anchor)",
+  )
 }

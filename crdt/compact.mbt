@@ -115,6 +115,12 @@ pub fn Doc::compact(self : Doc) -> Bool {
   // The base's own client counts too, otherwise a replica that compacted and one
   // that adopted its base would report different state vectors for the same text.
   self.base.set(base_client, if n == 0 { -1 } else { n - 1 })
+  // Keep the state vector in step with the base: the clocks map is what the
+  // fingerprint and the wire format read, so a folded replica must advertise the
+  // base it now carries.
+  if n > 0 {
+    self.bump(base_client, n - 1)
+  }
   self.epoch += 1
   true
 }
@@ -128,6 +134,17 @@ pub fn Doc::base_vector(self : Doc) -> Array[(Int32, Int32)] {
     out.push((client, seq))
   }
   out
+}
+
+///|
+/// Adopt another replica's base table. Rebuild paths only: a replica that was
+/// reconstructed from a snapshot already carries the sender's base items, so it
+/// has to remember that those items *are* the base instead of logging them again.
+pub fn Doc::adopt_base(self : Doc, sv : Array[(Int32, Int32)]) -> Unit {
+  self.base.clear()
+  for pair in sv {
+    self.base.set(pair.0, pair.1)
+  }
 }
 
 ///|
@@ -207,4 +224,25 @@ pub fn Doc::note_vector(self : Doc, sv : Array[(Int32, Int32)]) -> Unit {
 /// that disappeared.
 pub fn Doc::slab_size(self : Doc) -> Int32 {
   self.slab.length()
+}
+
+///|
+/// Replace the clock table with `sv` exactly. Only for rebuild paths: a replica
+/// reconstructed from another replica's snapshot must advertise *that* vector,
+/// not a union with the history it just threw away — otherwise two replicas with
+/// the same text report different fingerprints and look divergent forever.
+pub fn Doc::adopt_state_vector(self : Doc, sv : Array[(Int32, Int32)]) -> Unit {
+  self.clocks.clear()
+  for pair in sv {
+    self.clocks.set(pair.0, pair.1)
+  }
+}
+
+///|
+/// Force the fold counter. Only for rebuild paths (a replica reconstructed from
+/// another replica's snapshot must agree with it on the epoch, otherwise the two
+/// will refuse to exchange deltas forever). Ordinary code should let
+/// `Doc::compact` bump it.
+pub fn Doc::set_epoch(self : Doc, n : Int32) -> Unit {
+  self.epoch = n
 }

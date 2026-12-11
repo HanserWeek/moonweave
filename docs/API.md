@@ -85,6 +85,15 @@ doc.slab_size()        // 条目数（可见 + 墓碑），压缩后应等于 le
 所以压缩过的副本和没压缩过的副本能互相同步。**在多副本场景请走 `Session::compact()`**：
 它会先确认所有副本状态向量一致，再一起压缩（见第 3 节）。
 
+重建路径专用（0.7.1）：从别人的快照拉起一个副本时，要用这三个函数把自己对齐到
+对方的 id 空间，否则两个副本会自称不同的 base 区间。
+
+```moonbit
+doc.adopt_state_vector(sv)   // 用对方的时钟表替换自己的（不要再做一次并集）
+doc.adopt_base(sv)           // 记住"我加载进来的这些条目就是 base"
+doc.set_epoch(n)             // 跟随对方的折叠代次
+```
+
 存在性检查与历史：
 
 ```moonbit
@@ -134,6 +143,9 @@ let bytes = s.save("bob")               // 该副本的快照字节：@codec.to_
 let n = s.load("bob", bytes)            // 冷启动：把快照灌回一个空副本
 
 s.compact()                               // 全员一致才折叠历史，返回被压缩的副本数（0 = 拒绝）
+s.epochs_agree()                          // 所有副本是否折叠过同样的次数
+s.rejoin("bob", "alice")                 // 跨代重连：用 alice 的快照替换 bob，返回字节数
+s.heal_epochs()                           // 把落后的副本逐个重建，返回重建个数（无人在打字时用）
 s.presence()                              // 谁在，光标在哪（按副本号排序）
 s.aware_frame()                           // presence 的字节包，和文档帧走同一条通道
 s.prune_presence()                        // 清掉心跳过期的副本，返回清掉几个`
