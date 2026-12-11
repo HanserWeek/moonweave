@@ -232,5 +232,9 @@ if (!path) {
   process.exit(2);
 }
 const { readFileSync } = await import("node:fs");
-const lines = readFileSync(path, "utf8").split(/\r?\n/).filter((l) => l.trim() !== "");
+const lines = readFileSync(path, "utf8")
+  .replace(/^\uFEFF/, "")
+  .split(/\r?\n/)
+  .map((l) => l.trim())
+  .filter((l) => l !== "");
 for (const line of lines) printFrame(decodeFrame(line));
