@@ -5,14 +5,14 @@
 [![check](https://github.com/HanserWeek/moonweave/actions/workflows/stable_check.yml/badge.svg)](https://github.com/HanserWeek/moonweave/actions/workflows/stable_check.yml)
 [![release](https://img.shields.io/github/v/release/HanserWeek/moonweave)](https://github.com/HanserWeek/moonweave/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-78%20passing-brightgreen.svg)](README.md#测试)
+[![tests](https://img.shields.io/badge/tests-81%20passing-brightgreen.svg)](README.md#测试)
 [![wire](https://img.shields.io/badge/wire-1.1%20byte%2Fchar-informational.svg)](docs/WIRE.md)
 
 > 一句话：两个人断网各写一段，重连后文本自动合并成同一份，不需要服务器裁决，也不需要"最后写入者获胜"这种会丢字的策略。
 
 **[▶ 在线试一试](https://hanserweek.github.io/moonweave/)** —— 浏览器里两个副本并排，点"断开网络"各写一段，再"恢复连接"看它们合并。页面里跑的合并逻辑是 MoonBit 编译成 JavaScript 的同一份代码。
 
-**[⚡ 三分钟评审摘要](docs/REVIEW.md)** —— 只看一页：解决什么问题、凭什么可信、怎么在 30 秒内自己验一遍。
+**[⚡ 三分钟评审摘要](docs/REVIEW.md)** · **[📋 参赛提交材料](SUBMISSION.md)** · **[🎬 演示脚本](DEMO.md)** —— 只看一页：解决什么问题、凭什么可信、怎么在 30 秒内自己验一遍。
 
 ![浏览器演示](docs/demo.jpg)
 
@@ -50,7 +50,7 @@ MoonWeave 走 local-first 路线：**每次按键就是一条不可变的操作�
 ```bash
 git clone https://github.com/HanserWeek/moonweave
 cd moonweave
-moon test                    # 78 个测试
+moon test                    # 81 个测试
 moon run cmd/main -- demo    # 三副本离线编辑 → 重连合并
 moon run cmd/main -- wire    # 线格式体积与往返校验
 moon run cmd/main -- chaos   # 50 个随机分区种子的收敛压测
@@ -272,7 +272,7 @@ op = TAG_INSERT | TAG_DELETE | TAG_META | TAG_RUN | TAG_DELRUN  + 载荷
 ## 测试
 
 ```
-moon test          # 78 个测试全绿
+moon test          # 81 个测试全绿
 ```
 
 | 层次 | 覆盖内容 |
