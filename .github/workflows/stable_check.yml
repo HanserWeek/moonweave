@@ -60,6 +60,7 @@ jobs:
       # written independently in JavaScript. Both sides print the same
       # canonical dump, so any drift between spec and encoder shows up here.
       - name: cross-implementation wire check
+        shell: bash
         run: |
           moon run cmd/main -- frames > frames.hex
           moon run cmd/main -- dump > moon.dump

@@ -232,7 +232,14 @@ if (!path) {
   process.exit(2);
 }
 const { readFileSync } = await import("node:fs");
-const lines = readFileSync(path, "utf8")
+// Windows PowerShell redirection writes UTF-16; accept that, a UTF-8 BOM, or
+// plain ASCII hex, because all three are what a hurried reader will produce.
+const rawBytes = readFileSync(path);
+const text =
+  rawBytes[0] === 0xff && rawBytes[1] === 0xfe
+    ? rawBytes.subarray(2).toString("utf16le")
+    : rawBytes.toString("utf8");
+const lines = text
   .replace(/^\uFEFF/, "")
   .split(/\r?\n/)
   .map((l) => l.trim())
