@@ -2,11 +2,13 @@
 
 **MoonBit 写成的 local-first 协同文本引擎**：一个带完整二进制线协议的序列 CRDT 库，附带三副本演示、字节级编码器、模糊测试与基准测试。
 
-> 一句话：两个人断网各写一段，重连后文本自动合并成同一份，不需要服务器裁决，也不需要"最后写入者获胜"这种会丢字的策略。
+[![check](https://github.com/HanserWeek/moonweave/actions/workflows/stable_check.yml/badge.svg)](https://github.com/HanserWeek/moonweave/actions/workflows/stable_check.yml)
+[![release](https://img.shields.io/github/v/release/HanserWeek/moonweave)](https://github.com/HanserWeek/moonweave/releases)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![tests](https://img.shields.io/badge/tests-40%20passing-brightgreen.svg)](README.md#测试)
+[![wire](https://img.shields.io/badge/wire-1.1%20byte%2Fchar-informational.svg)](docs/WIRE.md)
 
-```
-MoonBit · Apache-2.0 · 40 个测试 · 50/50 随机分区种子收敛 · 1.10 字节/字符
-```
+> 一句话：两个人断网各写一段，重连后文本自动合并成同一份，不需要服务器裁决，也不需要"最后写入者获胜"这种会丢字的策略。
 
 ---
 
