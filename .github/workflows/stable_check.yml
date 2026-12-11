@@ -54,3 +54,15 @@ jobs:
           moon run cmd/main -- fuzz 24
           moon run cmd/main -- collab
           moon run cmd/main -- persist
+
+      # The wire format claims to be documented well enough that a decoder can
+      # be written from docs/WIRE.md alone. tools/wire_peek.mjs is that decoder,
+      # written independently in JavaScript. Both sides print the same
+      # canonical dump, so any drift between spec and encoder shows up here.
+      - name: cross-implementation wire check
+        run: |
+          moon run cmd/main -- frames > frames.hex
+          moon run cmd/main -- dump > moon.dump
+          node tools/wire_peek.mjs frames.hex > js.dump
+          diff -u moon.dump js.dump
+          echo 'wire_peek: independent decoder agrees with the reference'

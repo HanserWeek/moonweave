@@ -244,7 +244,7 @@ while cur != right_origin {
 ## 线协议一览
 
 ```
-帧 = magic(2) version(1) kind(1) clientCount(varint) [clientId(varint) startSeq(varint)]* 
+帧 = magic(2) version(1) kind(1) clientCount(varint) clientId(varint)* 
      opCount(varint) op*
 op = TAG_INSERT | TAG_DELETE | TAG_META | TAG_RUN | TAG_DELRUN  + 载荷
 ```
@@ -254,7 +254,24 @@ op = TAG_INSERT | TAG_DELETE | TAG_META | TAG_RUN | TAG_DELRUN  + 载荷
 - `TAG_RUN`：同一副本、`seq` 连续、`origin` 链式、`right_origin` 相同的一串插入压成一个游程，逐条只剩 1 字节开销；删除同理。
 - 客户端表把 8 字节的 `OpId` 压成 1 字节索引；跨副本引用的 `origin` 也会被收集进表，否则解码会报 `BadClient`。
 
-字节级细节、错误码与样例 hex 见 [docs/WIRE.md](docs/WIRE.md)。
+'字节级细节、错误码与样例 hex 见 [docs/WIRE.md](docs/WIRE.md)。
+
+### 跨实现验证：文档能不能当规格用
+
+"格式有文档"这句话，只有别人照着文档写出解码器才算数。所以仓库里有一份**不共享任何代码**的第二实现：
+[`tools/wire_peek.mjs`](tools/wire_peek.mjs) —— 只读 `docs/WIRE.md` 写出来的 JavaScript 解码器（无生成代码、无移植、无抄来的辅助函数）。
+
+```bash
+moon run cmd/main -- frames > frames.hex   # 一致性场景的 5 个真实帧
+moon run cmd/main -- dump   > moon.dump    # MoonBit 解码器恢复出的操作
+node tools/wire_peek.mjs frames.hex > js.dump
+diff -u moon.dump js.dump                  # 必须是空
+```
+
+两边打印同一套规范行（`FRAME kind=… ops=…` / `INS client=1 seq=0 left=none char=U+0068`），
+CI 里跑 `diff`：**文档与编码器一漂移，构建就红**。写这个工具的过程中它自己抓出两处真问题
+（帧头的 `opCount` 数的是操作数而不是记录数；客户端表每行只有一个 `clientId`，README 里多写了个 `startSeq`），
+两处都已修正 —— 这就是它存在的理由。'
 
 ## 性能
 

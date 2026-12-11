@@ -39,6 +39,13 @@ jobs:
       - name: relay smoke (same frames, no browser)
         run: node web/relay_smoke.mjs
 
+      - name: cross-implementation wire check
+        run: |
+          moon run cmd/main -- frames > frames.hex
+          moon run cmd/main -- dump > moon.dump
+          node tools/wire_peek.mjs frames.hex > js.dump
+          diff -u moon.dump js.dump
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

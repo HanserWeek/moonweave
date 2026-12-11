@@ -26,6 +26,8 @@ fn usage() -> Unit {
     "  minimize  shortest order-diverging prefix of one fuzz seed      [seed]",
   )
   println("  trace   replay one seed of the convergence test            [seed]")
+  println("  frames  hex frames of the conformance scenario, one per line")
+  println("  dump    what a decoder recovers from those frames")
   println("  collab  presence cursors, a mergeable undo, and a peer leaving")
   println("  persist save a snapshot, edit elsewhere, reload and merge")
 }
@@ -204,6 +206,10 @@ fn main {
       }
     }
     trace(if seed == 0 { 4 } else { seed })
+  } else if command == "frames" {
+    frames_command()
+  } else if command == "dump" {
+    dump_command()
   } else if command == "bench" {
     bench()
   } else if command == "chaos" {
