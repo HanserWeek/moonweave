@@ -9,7 +9,12 @@
 /// handful of one-line FFI shims.
 
 ///|
-extern "js" fn js_on_input(id : String, cb : (String) -> Unit) -> Unit = "(id, cb) => { const el = document.getElementById(id); el.addEventListener('input', () => cb(el.value)); }"
+// IME aware: a Chinese/Japanese input method fires `input` for every partial
+// composition ("ni" -> "你"), and pushing those to the CRDT would put the
+// pinyin candidates on the wire and then delete them again -- dozens of ops per
+// character, all of them garbage a peer has to integrate. While composing we
+// publish nothing; on compositionend we publish the commit exactly once.
+extern "js" fn js_on_input(id : String, cb : (String) -> Unit) -> Unit = "(id, cb) => { const el = document.getElementById(id); let composing = false; el.addEventListener('compositionstart', () => { composing = true; }); el.addEventListener('compositionend', () => { composing = false; cb(el.value); }); el.addEventListener('input', (e) => { if (composing || e.isComposing) return; cb(el.value); }); }"
 
 ///|
 extern "js" fn js_on_click(id : String, cb : () -> Unit) -> Unit = "(id, cb) => { document.getElementById(id).addEventListener('click', () => cb()); }"

@@ -156,6 +156,11 @@
         </div>
         <div class="relayrow">
           <input id="relayUrl" spellcheck="false" value="http://127.0.0.1:8787" placeholder="中继地址，例如 http://127.0.0.1:8787">
+        <script>// When the page itself came from a relay, that origin *is* the relay:
+          // prefill it so "open this URL on another machine" needs one click.
+          if (location.protocol.startsWith("http")) {
+            document.getElementById("relayUrl").value = location.origin;
+          }</script>
           <button class="ghost" id="btnRelay">连接中继（跨设备）</button>
           <span class="chip" id="relayStat">中继未连接 · 先跑 node web/relay.mjs</span>
         </div>

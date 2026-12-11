@@ -111,6 +111,14 @@ const server = createServer(async (req, res) => {
   }
 });
 
+server.on("error", (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(`port ${port} is taken. try: PORT=${port + 1} node web/relay.mjs`);
+    process.exit(1);
+  }
+  throw err;
+});
+
 server.listen(port, () => {
   console.log(`MoonWeave relay on http://127.0.0.1:${port}`);
   console.log("open the page in two browsers, click 连接中继 in both, type in one");
