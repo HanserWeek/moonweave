@@ -1,0 +1,124 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "HanserWeek/moonweave/crdt"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn op_delete(OpId, OpId) -> Op
+
+pub fn op_insert(OpId, OpId?, OpId?, Char) -> Op
+
+pub fn op_meta(String, String, Int32, Int32) -> Op
+
+// Errors
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct DeleteOp {
+  target : OpId
+  by : OpId
+}
+
+pub struct Doc {
+  client : Int32
+  mut clock : Int32
+  mut lamport : Int32
+  slab : Array[Item]
+  mut head : Int32
+  mut tail : Int32
+  index : Map[OpId, Int32]
+  seen : Map[OpId, Unit]
+  log : Array[Op]
+  clocks : Map[Int32, Int32]
+  meta : Map[String, MetaOp]
+  pending : Array[Op]
+  mut visible : Int32
+}
+pub fn Doc::apply_batch(Self, Array[Op]) -> Int32
+pub fn Doc::apply_op(Self, Op) -> Bool
+pub fn Doc::char_at(Self, Int32) -> Char?
+pub fn Doc::check_invariants(Self) -> Bool
+pub fn Doc::delete(Self, Int32, Int32) -> Array[Op]
+pub fn Doc::fingerprint(Self) -> String
+pub fn Doc::flush_pending(Self) -> Int32
+pub fn Doc::insert(Self, Int32, String) -> Array[Op]
+pub fn Doc::insert_char(Self, Int32, Char) -> Array[Op]
+pub fn Doc::lamport(Self) -> Int32
+pub fn Doc::len(Self) -> Int32
+pub fn Doc::meta(Self, String) -> String?
+pub fn Doc::meta_keys(Self) -> Array[String]
+pub fn Doc::meta_ops(Self) -> Array[Op]
+pub fn Doc::meta_restore(Self, String, String) -> Unit
+pub fn Doc::meta_same_as(Self, Self) -> Bool
+pub fn Doc::new(Int32) -> Self
+pub fn Doc::ops(Self) -> Array[Op]
+pub fn Doc::ops_since(Self, Array[(Int32, Int32)]) -> Array[Op]
+pub fn Doc::order(Self) -> Array[String]
+pub fn Doc::pending(Self) -> Int32
+pub fn Doc::replica(Self) -> Int32
+pub fn Doc::set_meta(Self, String, String) -> Op
+pub fn Doc::state_vector(Self) -> Array[(Int32, Int32)]
+pub fn Doc::text(Self) -> String
+pub fn Doc::tombstones(Self) -> Int32
+pub fn Doc::type_text(Self, Int32, String) -> Array[Op]
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct InsertOp {
+  id : OpId
+  origin : OpId?
+  right_origin : OpId?
+  ch : Char
+}
+
+pub struct Item {
+  id : OpId
+  origin : OpId?
+  right_origin : OpId?
+  ch : Char
+  mut deleted : Bool
+  mut left : Int32
+  mut right : Int32
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct MetaOp {
+  key : String
+  value : String
+  ts : Int32
+  client : Int32
+}
+
+#derive(@debug.Debug)
+pub enum Op {
+  Ins(InsertOp)
+  Del(DeleteOp)
+  Meta(MetaOp)
+}
+pub fn Op::as_delete(Self) -> DeleteOp?
+pub fn Op::as_insert(Self) -> InsertOp?
+pub fn Op::as_meta(Self) -> MetaOp?
+pub fn Op::describe(Self) -> String
+pub fn Op::id(Self) -> OpId?
+pub fn Op::is_text(Self) -> Bool
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct OpId {
+  client : Int32
+  seq : Int32
+}
+pub fn OpId::new(Int32, Int32) -> Self
+
+pub struct SplitMix {
+  mut state : UInt64
+}
+pub fn SplitMix::below(Self, Int32) -> Int32
+pub fn SplitMix::between(Self, Int32, Int32) -> Int32
+pub fn SplitMix::chance(Self, Int32) -> Bool
+pub fn SplitMix::new(Int32) -> Self
+pub fn SplitMix::next(Self) -> UInt64
+
+// Type aliases
+
+// Traits
