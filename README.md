@@ -312,16 +312,23 @@ op = TAG_INSERT | TAG_DELETE | TAG_META | TAG_RUN | TAG_DELRUN  + 载荷
 [`tools/wire_peek.mjs`](tools/wire_peek.mjs) —— 只读 `docs/WIRE.md` 写出来的 JavaScript 解码器（无生成代码、无移植、无抄来的辅助函数）。
 
 ```bash
-moon run cmd/main -- frames 40 > frames.hex  # 40 组种子 × 8 帧 = 320 个真实帧
-moon run cmd/main -- dump 40   > moon.dump   # MoonBit 解码器恢复出的 1160 行操作
+moon run cmd/main -- frames 1  > f1.hex    # 固定场景：每种 tag 各来一次，含 mark
+moon run cmd/main -- dump 1    > f1.dump
+node tools/wire_peek.mjs f1.hex > j1.dump
+diff -u f1.dump j1.dump                    # 必须是空
+
+moon run cmd/main -- frames 40 > frames.hex  # 40 组种子 × 9 帧 = 360 个真实帧
+moon run cmd/main -- dump 40   > moon.dump   # MoonBit 解码器恢复出的全部操作
 node tools/wire_peek.mjs frames.hex > js.dump
 diff -u moon.dump js.dump                  # 必须是空
 ```
 
-两边打印同一套规范行（`FRAME kind=… ops=…` / `INS client=1 seq=0 left=none char=U+0068`），
-CI 里跑 `diff`：**文档与编码器一漂移，构建就红**。写这个工具的过程中它自己抓出两处真问题
-（帧头的 `opCount` 数的是操作数而不是记录数；客户端表每行只有一个 `clientId`，README 里多写了个 `startSeq`），
-两处都已修正 —— 这就是它存在的理由。'
+两边打印同一套规范行（`FRAME kind=… ops=…` / `INS client=1 seq=0 left=none char=U+0068` /
+`MARK client=2 seq=1 key=b value=1 targets=2`），CI 里跑这两组 `diff`：**文档与编码器一漂移，构建就红**。
+
+写这个工具的过程中它自己抓出三处真问题：帧头的 `opCount` 数的是操作数而不是记录数；客户端表每行
+只有一个 `clientId`，文档里多写了个 `startSeq`；以及 0.8.0 加 `TAG_MARK` 时它当场拒绝了 v2 帧 ——
+一个"只读文档的人"在不读实现的前提下发现规格变了，这正是它存在的理由。
 
 ## 性能
 

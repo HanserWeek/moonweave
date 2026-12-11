@@ -41,10 +41,13 @@ jobs:
 
       - name: cross-implementation wire check
         run: |
-          moon run cmd/main -- frames 40 > frames.hex
-          moon run cmd/main -- dump 40 > moon.dump
-          node tools/wire_peek.mjs frames.hex > js.dump
-          diff -u moon.dump js.dump
+          # 1 = the fixed scenario (every tag, including marks); 40 = seeded streams.
+          for n in 1 40; do
+            moon run cmd/main -- frames $n > frames-$n.hex
+            moon run cmd/main -- dump $n > moon-$n.dump
+            node tools/wire_peek.mjs frames-$n.hex > js-$n.dump
+            diff -u moon-$n.dump js-$n.dump
+          done
 
       - uses: actions/upload-pages-artifact@v3
         with:

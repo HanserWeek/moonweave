@@ -16,6 +16,7 @@ const TAG_DELETE = 0x02;
 const TAG_META = 0x03;
 const TAG_RUN = 0x04;
 const TAG_DELRUN = 0x05;
+const TAG_MARK = 0x06;
 
 class Reader {
   constructor(bytes) {
@@ -72,7 +73,9 @@ function decodeFrame(hex) {
   const r = new Reader(bytes);
   if (r.byte() !== 0x4d || r.byte() !== 0x57) throw new Error("bad magic");
   const version = r.byte();
-  if (version !== 1) throw new Error(`unsupported version ${version}`);
+  // Version 2 added TAG_MARK. A v1 frame can only contain the ops that existed
+  // then, so both versions decode with the same loop below.
+  if (version !== 1 && version !== 2) throw new Error(`unsupported version ${version}`);
   const kindByte = r.byte();
   if (kindByte > 1) throw new Error(`bad kind ${kindByte}`);
   const kind = kindByte === 1 ? "snapshot" : "delta";
@@ -193,6 +196,29 @@ function decodeFrame(hex) {
         });
         break;
       }
+      case TAG_MARK: {
+        // A mark names the characters it applies to by identity, not by range,
+        // so the targets are absolute (client, seq) pairs. An empty value means
+        // "remove this key" - still a real operation, not an absence.
+        const clientIndex = r.uvarint();
+        const seq = nextSeq(clientIndex);
+        const key = r.string();
+        const value = r.string();
+        const targetCount = r.uvarint();
+        const targets = [];
+        for (let k = 0; k < targetCount; k++) {
+          targets.push({ client: clientOf(r.uvarint()), seq: r.uvarint() });
+        }
+        ops.push({
+          kind: "MARK",
+          client: clientOf(clientIndex),
+          seq,
+          key,
+          value,
+          targets,
+        });
+        break;
+      }
       default:
         throw new Error(`unknown op tag 0x${tag.toString(16)}`);
     }
@@ -219,6 +245,10 @@ function printFrame(frame) {
     } else if (op.kind === "DEL") {
       console.log(
         `DEL client=${op.client} seq=${op.seq} target=${op.targetClient}:${op.targetSeq}`,
+      );
+    } else if (op.kind === "MARK") {
+      console.log(
+        `MARK client=${op.client} seq=${op.seq} key=${op.key} value=${op.value} targets=${op.targets.length}`,
       );
     } else {
       console.log(`META ts=${op.ts} client=${op.client} key=${op.key} value=${op.value}`);

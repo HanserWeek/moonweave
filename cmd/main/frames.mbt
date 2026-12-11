@@ -33,6 +33,12 @@ fn scenario_frames() -> Array[Array[Byte]] {
   ignore(b.apply_batch(a.ops()))
   ignore(b.insert(1, "中"))
   frames.push(@codec.encode_delta(b.ops_since(a.state_vector())))
+  // 6. A mark: bold over both characters, whose ids come from *different*
+  //    replicas - the case a range-based encoder could not express.
+  frames.push(@codec.encode_delta(b.mark(0, 2, "b", "1")))
+  // 7. A clear of that key (empty value). It has to be on the wire too, because
+  //    "no attribute" and "an attribute that says off" are different states.
+  frames.push(@codec.encode_delta(b.mark(0, 1, "b", "")))
   frames
 }
 
@@ -158,5 +164,10 @@ fn seeded_frames(seed : Int32) -> Array[Array[Byte]] {
   // rebuild the whole document on a third replica.
   frames.push(@codec.encode_snapshot(a))
   ignore(b.apply_batch(a.ops_since(b.state_vector())))
+  // And one mark, so every seed's stream exercises the newest tag too.
+  if a.len() > 0 {
+    let span = if rng.below(2) == 0 { 1 } else { a.len() }
+    frames.push(@codec.encode_delta(a.mark(0, span, "b", "1")))
+  }
   frames
 }
