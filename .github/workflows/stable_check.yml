@@ -51,3 +51,6 @@ jobs:
           moon run cmd/main -- chaos
           moon run cmd/main -- demo
           moon run cmd/main -- wire
+          moon run cmd/main -- fuzz 24
+          moon run cmd/main -- collab
+          moon run cmd/main -- persist

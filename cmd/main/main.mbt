@@ -16,12 +16,18 @@ fn usage() -> Unit {
   println("  demo    three peers edit offline, then merge; prints the reports")
   println("  wire    wire format size report and round-trip proof")
   println(
-    "  chaos   50 randomised partitions, reorderings and merges" +
-    "`n" +
-    "  collab  presence cursors, a mergeable undo, and a peer leaving" +
-    "`n" +
-    "  persist save a snapshot, edit elsewhere, reload and merge",
+    "  bench   latency and size measurements with the commands used to take them",
   )
+  println("  chaos   50 randomised partitions, reorderings and merges")
+  println(
+    "  fuzz    property fuzzing: undo, snapshots, partial delivery  [count]",
+  )
+  println(
+    "  minimize  shortest order-diverging prefix of one fuzz seed      [seed]",
+  )
+  println("  trace   replay one seed of the convergence test            [seed]")
+  println("  collab  presence cursors, a mergeable undo, and a peer leaving")
+  println("  persist save a snapshot, edit elsewhere, reload and merge")
 }
 
 ///|
@@ -206,6 +212,28 @@ fn main {
     collab()
   } else if command == "persist" {
     persist()
+  } else if command == "minimize" {
+    let mut seed = 0
+    for i in 2..<args.length() {
+      for ch in args[i] {
+        let digit = ch.to_int() - 48
+        if digit >= 0 && digit <= 9 {
+          seed = seed * 10 + digit
+        }
+      }
+    }
+    minimize(if seed == 0 { 2 } else { seed })
+  } else if command == "fuzz" {
+    let mut count = 0
+    for i in 2..<args.length() {
+      for ch in args[i] {
+        let digit = ch.to_int() - 48
+        if digit >= 0 && digit <= 9 {
+          count = count * 10 + digit
+        }
+      }
+    }
+    fuzz(if count == 0 { 24 } else { count })
   } else {
     usage()
   }

@@ -364,6 +364,47 @@ pub fn Doc::apply_batch(self : Doc, ops : Array[Op]) -> Int32 {
 }
 
 ///|
+/// `true` when this replica already holds the operation, so shipping it again
+/// would be wasted bytes.
+///
+/// This is the correctness-critical companion to `state_vector`: a state vector
+/// is a per-replica high-water mark, and a high-water mark cannot express a hole.
+/// A replica that received `b:42` before `b:10..41` (a dropped frame, a peer that
+/// shipped a single operation, a snapshot taken mid-stream) advertises "I know b
+/// up to 42" and every later `ops_since` silently skips the 32 operations it is
+/// still missing. Asking "do you have *this* operation" cannot be fooled that
+/// way.
+pub fn Doc::has_op(self : Doc, op : Op) -> Bool {
+  match op {
+    Ins(ins) => self.seen.contains(ins.id)
+    Del(del) => self.seen.contains(del.by)
+    Meta(entry) =>
+      match self.meta.get(entry.key) {
+        Some(have) =>
+          have.ts > entry.ts ||
+          (have.ts == entry.ts && have.client >= entry.client)
+        None => false
+      }
+  }
+}
+
+///|
+/// Operations of this replica that `target` does not hold yet.
+///
+/// O(log) per operation, no bandwidth assumptions: this is what `Session::sync`
+/// uses, so a hole in the peer's state vector is repaired on the next exchange
+/// instead of becoming permanent divergence.
+pub fn Doc::missing_ops(self : Doc, target : Doc) -> Array[Op] {
+  let out : Array[Op] = []
+  for op in self.log {
+    if !target.has_op(op) {
+      out.push(op)
+    }
+  }
+  out
+}
+
+///|
 /// How many operations are waiting for missing anchors.
 pub fn Doc::pending(self : Doc) -> Int32 {
   self.pending.length()
@@ -459,7 +500,7 @@ fn Doc::integrate_ins(self : Doc, ins : InsertOp) -> Bool {
     conflicting[cur] = ()
     let other = self.slab[cur]
     if opt_eq(other.origin, ins.origin) {
-      if other.id.client < ins.id.client {
+      if opid_lt(other.id, ins.id) {
         left = cur
         conflicting.clear()
       } else if opt_eq(ins.right_origin, other.right_origin) {
@@ -584,6 +625,21 @@ fn opt_eq(a : OpId?, b : OpId?) -> Bool {
     (None, None) => true
     (Some(x), Some(y)) => x == y
     _ => false
+  }
+}
+
+///|
+/// Internal: total order over identifiers, `(client, seq)` ascending.
+///
+/// Two inserts made by the same replica can share one origin — the replica
+/// types, deletes what it typed, then types at the same spot again.  Comparing
+/// only the client id cannot separate those siblings, so the sequence number
+/// breaks the tie and makes integration order independent.
+fn opid_lt(a : OpId, b : OpId) -> Bool {
+  if a.client != b.client {
+    a.client < b.client
+  } else {
+    a.seq < b.seq
   }
 }
 

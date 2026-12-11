@@ -1,7 +1,44 @@
 # Changelog
 
 本项目遵循语义化版本。每次发布都要求：`moon check --deny-warn` 无警告、`moon test` 全绿、
-`moon fmt` 无差异、`chaos` 全部分区种子收敛。
+`moon fmt` 无差异、`chaos` 全部分区种子收敛、`fuzz 200` 全部种子成立。
+
+## 0.3.0
+
+### 修复（都由新加的属性模糊测试抓出来）
+
+- **同步会永久漏掉状态向量里的洞。** `Session::sync` 过去用 `ops_since(state_vector)`，
+  粒度是"每个副本追到第几号"。只要副本先收到 `b:42` 而缺 `b:10..41`（单条投递、掉帧、
+  从流中间接入快照都会造成），高水位就认为 `b` 齐了，中间那段再也补不回来。
+  症状：`fuzz` 报 `a still has 56 unresolved operations`。
+  修复：新增 `Doc::has_op` / `Doc::missing_ops`，同步改为按 `seen` 逐条比对的集合差。
+
+- **同源同副本的兄弟条目没有确定次序。** 集成扫描只比 `client`。同一副本"打字 → 删掉 →
+  在原地再打一个"会留下两条同 `origin`、同 `client` 的条目，副本号分不开它们，先后由到达顺序决定。
+  症状：`fuzz` 在 seed 2 得到两种文本（`toccdn` / `toccnd`）。
+  修复：比较换成 `(client, seq)` 字典序。
+
+- **撤销复活会跟着到达顺序漂移。** 复活字符过去沿用"删除当时的左右邻居"做锚点，而这些锚点
+  可能已被并发插入占住。修复：把 `right_origin` 钉在墓碑自身、`origin` 取墓碑当前左邻，
+  位置唯一确定。
+
+### 新增
+
+- `cmd/main/fuzz.mbt`：属性模糊测试 —— 4 副本 × 120 步随机编辑/删除/撤销/快照/部分投递，
+  结束时要求 0 待定、同指纹、`check_invariants` 通过，并对操作集合做 24 种乱序重放比对。
+- `cmd/main/minimize.mbt`：二分到最短顺序依赖前缀，打印正序/逆序/24 种排列各自得到的文本。
+- `crdt/regress_test.mbt`：上面两个算法缺陷各压成一条 5 行可读用例。
+- 浏览器 Demo 第三块：**跨标签页实时协作** —— `BroadcastChannel` 传帧 + `localStorage` 离线存档，
+  两个真实标签页各自是一个副本，指纹实时一致（`web/tabs.mbt`）。
+- `docs/TESTING.md`：三层测试的分工、模糊测试的属性、失败最小化用法、两个缺陷的复盘。
+- 浏览器 Demo 的 presence 加了心跳（`Tab::heartbeat` + `t_every(2000, ...)`）：关掉的标签页
+  7 秒后从光标列表里消失，不再永久挂在上面冒充活人。
+- CI 增加 `fuzz 24` / `collab` / `persist` 冒烟。
+
+### 变更
+
+- `bench` 的吞吐列改为带单位的速率（`1.3 M字符/s`），此前打印的是 `per keystroke/s` 这种会误导的量。
+- README：多标签页章节、性能数字按最新一次测量更新（本地输入 1000 字符 773 µs）。
 
 ## 0.2.0
 

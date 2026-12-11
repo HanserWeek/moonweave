@@ -60,6 +60,7 @@ pub fn Doc::clear_history(Self) -> Unit
 pub fn Doc::delete(Self, Int32, Int32) -> Array[Op]
 pub fn Doc::fingerprint(Self) -> String
 pub fn Doc::flush_pending(Self) -> Int32
+pub fn Doc::has_op(Self, Op) -> Bool
 pub fn Doc::history(Self) -> String
 pub fn Doc::insert(Self, Int32, String) -> Array[Op]
 pub fn Doc::insert_char(Self, Int32, Char) -> Array[Op]
@@ -70,6 +71,7 @@ pub fn Doc::meta_keys(Self) -> Array[String]
 pub fn Doc::meta_ops(Self) -> Array[Op]
 pub fn Doc::meta_restore(Self, String, String) -> Unit
 pub fn Doc::meta_same_as(Self, Self) -> Bool
+pub fn Doc::missing_ops(Self, Self) -> Array[Op]
 pub fn Doc::new(Int32) -> Self
 pub fn Doc::ops(Self) -> Array[Op]
 pub fn Doc::ops_since(Self, Array[(Int32, Int32)]) -> Array[Op]

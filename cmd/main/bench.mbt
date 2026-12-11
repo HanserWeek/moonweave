@@ -69,7 +69,9 @@ fn format_us(us : Double) -> String {
 struct BenchRow {
   label : String
   us : Double
-  per_unit : String
+  /// Work done per measurement, so the rate can be stated per second.
+  count : Int32
+  unit : String
 }
 
 ///|
@@ -85,7 +87,8 @@ fn bench() -> Unit {
         ignore(doc.insert_char(i, chars[i]))
       }
     }),
-    per_unit: "per keystroke",
+    count: chars.length(),
+    unit: "字符",
   })
   let source_ops = bench_typed_doc(2, 1000).ops()
   rows.push(BenchRow::{
@@ -94,20 +97,23 @@ fn bench() -> Unit {
       let peer = @crdt.Doc::new(3)
       ignore(peer.apply_batch(source_ops))
     }),
-    per_unit: "per operation",
+    count: source_ops.length(),
+    unit: "操作",
   })
   let typed = bench_typed_doc(4, 1000)
   let typed_ops = typed.ops()
   rows.push(BenchRow::{
     label: "encode 1000 char delta",
     us: measure_us(50, fn() { ignore(@codec.encode_delta(typed_ops)) }),
-    per_unit: "per character",
+    count: typed_ops.length(),
+    unit: "字符",
   })
   let wire = @codec.encode_delta(typed_ops)
   rows.push(BenchRow::{
     label: "decode 1000 char delta",
     us: measure_us(50, fn() { ignore(@codec.decode_lenient(wire)) }),
-    per_unit: "per character",
+    count: typed_ops.length(),
+    unit: "字符",
   })
   let left_ops = bench_typed_doc(6, 500).ops()
   let right_ops = bench_typed_doc(7, 500).ops()
@@ -118,19 +124,35 @@ fn bench() -> Unit {
       ignore(merged.apply_batch(left_ops))
       ignore(merged.apply_batch(right_ops))
     }),
-    per_unit: "per merge",
+    count: 1,
+    unit: "次合并",
   })
   println("moonweave hot paths (wasm release build, mean of repeated runs)")
   println("")
   println(pad_end("benchmark", 30) + pad_start_s("mean", 12) + "   throughput")
   for row in rows {
-    let per_second = round1(1000000.0 / row.us)
+    let rate = 1000000.0 * row.count.to_double() / row.us
     println(
       pad_end(row.label, 30) +
       pad_start_s(format_us(row.us), 12) +
-      "   \{per_second} \{row.per_unit}/s",
+      "   " +
+      pad_start_s(format_rate(rate, row.unit), 16),
     )
   }
   println("")
   println("wire size for the 1000 character paragraph: \{wire.length()} bytes")
+}
+
+///|
+/// Internal: a rate with an SI-ish prefix, e.g. `1.14 M字符/秒`.
+fn format_rate(rate : Double, unit : String) -> String {
+  if rate >= 1000000.0 {
+    let scaled = round1(rate / 1000000.0)
+    "\{scaled} M\{unit}/s"
+  } else if rate >= 1000.0 {
+    let scaled = round1(rate / 1000.0)
+    "\{scaled} k\{unit}/s"
+  } else {
+    "\{round1(rate)} \{unit}/s"
+  }
 }

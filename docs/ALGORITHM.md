@@ -99,8 +99,8 @@ let mut cur = origin.right
 while cur != right_origin {
   let item = self.slab[cur]
   if item.origin == mine.origin {
-    // 同锚点：副本号小者靠左；右侧锚点相同则插在它前面
-    if item.id.client < mine.id.client {
+    // 同锚点：按 (副本号, 序号) 升序；右侧锚点相同则插在它前面
+    if (item.id.client, item.id.seq) < (mine.id.client, mine.id.seq) {
       left = cur
     } else if item.right_origin == mine.right_origin {
       break
@@ -118,7 +118,9 @@ while cur != right_origin {
 
 三条规则合起来的语义是：
 
-1. **同锚点**（`item.origin == mine.origin`）：兄弟节点之间按副本号升序排列，副本号相同说明是同一条操作（幂等重投）。
+1. **同锚点**（`item.origin == mine.origin`）：兄弟节点之间按 `(副本号, 序号)` 升序排列。
+   只比副本号是不够的 —— 同一个副本在同一个 `origin` 下可能留下两条条目（打字、删掉、在原地再打一个），
+   这时副本号相同、序号不同，正是序号决出先后。副本号与序号都相同说明是同一条操作（幂等重投）。
 2. **跨锚点**：只有当 `cur` 的左端落在已扫描区间内、且它的 origin 不在冲突窗口内时才继续右移，
    否则立刻停止 —— 因为再往右的条目一定在正确的相对位置之外。
 3. **`right_origin` 是硬边界**：扫描永远不会越过创建者当时看到的后继，这保证"后来者插在两者之间"
@@ -126,6 +128,23 @@ while cur != right_origin {
 
 删除操作（`Doc::integrate_del`）只在链表中定位被删条目并打墓碑；若条目尚未到达（乱序），
 `Item.content` 为空时把操作放进 `pending`，等条目到达后由 `Doc::flush_pending` 重放。
+
+### 撤销的复活：把新字符钉在墓碑上
+
+撤销一次删除不是"按删除当时的左右邻居重新播种" —— 那套邻居可能已经被其他副本插过内容，
+复活出来的字符会跟着到达顺序漂移。做法是：
+
+```moonbit
+let ins : InsertOp = {
+  id: self.next_id(),
+  origin: 墓碑当前左邻,      // 可能为 None
+  right_origin: Some(墓碑.id), // 硬边界就是墓碑本身
+  ch: 墓碑.ch,
+}
+```
+
+墓碑是唯一不会被别人抢走的锚点，新字符的位置因此被唯一确定（紧贴墓碑之前），
+乱序投递也只会落回原地。这条规则与上面第 1 条互补：复活不会制造新的同源兄弟。
 
 墓碑永远保留在链表中，所以**任何锚点在任意时刻都有效**，这是"删除之后还能插入"的前提。
 
@@ -151,12 +170,20 @@ pub fn Doc::flush_pending(self : Doc) -> Unit  // 反复尝试直到一轮没有
 ## 6. 增量同步
 
 ```text
-A → B：select = A.ops_since(B.state_vector)
+A → B：select = A.missing_ops(B)      // 逐条比 seen，而不是比高水位
 B ← A：integrate(select)
 ```
 
-`state_vector` 是 `client -> 最大 seq` 的映射。`ops_since` 按副本过滤，只发出对端缺少的操作。
-`Session::sync` 另外比较两边 `fingerprint` 与待定计数：**如果增量里没有任何操作且元数据也没有差异，
+朴素写法是用状态向量做差：`ops_since(B.state_vector)`，粒度是"每个副本追到了第几号"。
+问题在于状态向量表达不了**洞**：如果 B 先收到 `b:42` 而缺 `b:10..41`（单条投递、掉帧、
+从流中间接入的快照都会造成），高水位就会认为 `b` 已经齐了，中间那段永远补不回来。
+模糊测试抓到过这个场景，报的是 `a still has 56 unresolved operations`。
+
+所以 `Session::sync` 改用 `Doc::missing_ops(target)`：按 `seen` 逐条比对（元数据按
+Lamport 时钟 + 副本号比），把差集整批发过去。代价是每次同步要遍历日志（O(操作数)），
+换来的是"任何到达顺序、任何截断方式都能补齐"。状态向量仍然保留，用于快照头与指纹。
+
+`Session::sync` 另外比较两边 `fingerprint` 与待定计数：**如果差集为空且元数据也没有差异，
 一帧都不发**（空增量不产生网络流量），这使重连后的"确认同步"成本为零。
 
 演示里可以看到这个性质：第二次同步各副本之间发出 `7 ops`，第三次直接 `0 frames`。
@@ -169,6 +196,10 @@ B ← A：integrate(select)
 | `Doc::check_invariants` | 交叉校验 `visible` 缓存、墓碑数、链表全序，返回错误描述 |
 | `Doc::order` | 输出 `client:seq=c` 形式的条目序列，用于比较两个副本的"物理顺序" |
 | `Chaos`（测试内） | 随机编辑 + 随机投递 + 随机会话，断言指纹与文本一致 |
+| `fuzz`（命令行） | 4 副本随机历史 + 24 种投递顺序 + 部分投递，断言收敛、不变量、待定排空 |
+| `minimize`（命令行） | 把失败种子二分到最短前缀，并打印各顺序的结果文本 |
+
+方法与两个真实缺陷的复盘见 [TESTING.md](TESTING.md)。
 
 ## 8. 已知取舍
 

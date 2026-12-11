@@ -140,10 +140,19 @@ fn Doc::exec_add(
       None => ()
       Some(idx) =>
         if self.slab[idx].deleted {
+          // Revive the character immediately *before its own tombstone*: the
+          // tombstone is the one anchor that nobody else can race for, so the
+          // restart lands exactly where the character used to be even when the
+          // batch is replayed in a different order on another replica.
+          let before : OpId? = if self.slab[idx].left == -1 {
+            None
+          } else {
+            Some(self.slab[self.slab[idx].left].id)
+          }
           let ins : InsertOp = {
             id: self.next_id(),
-            origin: slot.origin,
-            right_origin: slot.right_origin,
+            origin: before,
+            right_origin: Some(slot.id),
             ch: self.slab[idx].ch,
           }
           if self.integrate_ins(ins) {

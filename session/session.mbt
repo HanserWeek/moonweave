@@ -255,7 +255,10 @@ pub fn Session::load(
 pub fn Session::sync(self : Session, from : String, to : String) -> Int32 {
   let source = self.peer(from)
   let target = self.peer(to)
-  let ops = source.ops_since(target.state_vector())
+  // Known-set diff, not a state vector: a peer that missed a frame in the middle
+  // of another replica's stream advertises a high-water mark past the hole, and a
+  // state vector would skip those operations forever. See Doc::has_op.
+  let ops = source.missing_ops(target)
   if ops.length() == 0 && source.meta_same_as(target) {
     return 0
   }
