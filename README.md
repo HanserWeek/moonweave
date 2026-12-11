@@ -12,7 +12,7 @@
 
 **[▶ 在线试一试](https://hanserweek.github.io/moonweave/)** —— 浏览器里两个副本并排，点"断开网络"各写一段，再"恢复连接"看它们合并。页面里跑的合并逻辑是 MoonBit 编译成 JavaScript 的同一份代码。
 
-**[⚡ 三分钟评审摘要](docs/REVIEW.md)** · **[📋 参赛提交材料](SUBMISSION.md)** · **[🎬 演示脚本](DEMO.md)** —— 只看一页：解决什么问题、凭什么可信、怎么在 30 秒内自己验一遍。
+**[⚡ 三分钟评审摘要](docs/REVIEW.md)** · **[🧩 API 速览](docs/API.md)** · **[📋 参赛提交材料](SUBMISSION.md)** · **[🎬 演示脚本](DEMO.md)** —— 只看一页：解决什么问题、凭什么可信、怎么在 30 秒内自己验一遍。
 
 ![浏览器演示](docs/demo.jpg)
 

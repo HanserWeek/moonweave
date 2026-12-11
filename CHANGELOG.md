@@ -3,7 +3,12 @@
 本项目遵循语义化版本。每次发布都要求：`moon check --deny-warn` 无警告、`moon test` 全绿、
 `moon fmt` 无差异、`chaos` 全部分区种子收敛、`fuzz 200` 全部种子成立。
 
-## 0.5.1
+## 0.6.0
+
+### 新增
+
+- docs/API.md：五分钟看懂三个包的 API 速览。所有签名摘自 moon info 生成的 .mbti，
+  每个函数配一句
 
 ### 新增
 
