@@ -1,5 +1,7 @@
 # 发布到 mooncakes
 
+> 状态：**0.9.0 已于 2026-12-11 发布**（`mooncakes.io` 上可 `moon add HanserWeek/moonweave` 安装，重发同版本会返回 409）。下面的流程留给下一个版本用。
+
 包已经把发布所需的元数据都填好了（`moon.mod` 里的 name / version / license / keywords /
 description / repository / readme，根目录有 `LICENSE` 与 `README.md`）。唯一缺的是**发布者身份**：
 mooncakes 的登录是 GitHub OAuth，凭据落在本机的 `credentials.json` 里，`moon publish` 只认它。

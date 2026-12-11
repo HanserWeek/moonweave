@@ -5,6 +5,8 @@
 
 ## 0.9.0 — 2026-12-11
 
+已发布到 mooncakes：`moon add HanserWeek/moonweave`。
+
 **文档**：新增 docs/POSITIONING.md（与同批获奖项目不重叠的论证、适用/不适用场景、与 Yjs /
 Automerge 的差异）与 docs/SUBMISSION.md（按赛事"项目申报书样本"结构填好的申报书）；README
 加「定位：它在生态里补哪一块」一节并链接两份文档。

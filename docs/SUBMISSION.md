@@ -10,6 +10,7 @@
 - **联系方式**：[手机号 / 邮箱]
 - **GitHub 仓库链接**：https://github.com/HanserWeek/moonweave
 - **在线演示**：https://hanserweek.github.io/moonweave/
+- **已发布包**：`moon add HanserWeek/moonweave`（mooncakes.io，0.9.0）
 - **项目方向**：MoonBit 数据同步基础库 / 协同编辑内核
 - **是否为移植项目**：否（原创实现；Yjs、Automerge 仅作行为参照，未做逐行移植）
 

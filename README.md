@@ -18,6 +18,12 @@
 
 ---
 
+[![mooncakes](https://img.shields.io/badge/mooncakes-HanserWeek%2Fmoonweave-blue)](https://mooncakes.io/assets/HanserWeek/moonweave/0.9.0.json)
+
+```bash
+moon add HanserWeek/moonweave
+```
+
 ## 为什么做这个
 
 协同编辑的现实问题是：网络会断、延迟会抖、服务器可能不在。传统方案把"最终顺序"交给服务器裁决，离线编辑只能靠"谁最后提交谁说了算"，代价是别人的字被覆盖。
