@@ -100,3 +100,28 @@ test "compaction makes the wire smaller for the same text" {
   assert_true(after < before)
   assert_eq(doc.text(), "0123456789")
 }
+
+///|
+/// A lagging replica cannot apply deltas after the fold (its anchors point at ids
+/// that are gone), but a snapshot bootstraps it back into agreement. This is the
+/// recovery path `Session::compact` documents.
+test "a folded snapshot bootstraps a replica that never folded" {
+  let a = @crdt.Doc::new(41)
+  let folded_ops = a.insert(0, "quarterly numbers")
+  assert_true(a.compact())
+  assert_eq(a.epoch(), 1)
+  let late = @crdt.Doc::new(42)
+  let applied = @codec.load_into(late, @codec.encode_snapshot(a)) catch {
+    _ => -1
+  }
+  // the snapshot carries the base (one insert per visible character) and no log
+  assert_eq(folded_ops.length(), 17)
+  assert_eq(applied, a.base_ops().length())
+  assert_eq(late.text(), "quarterly numbers")
+  assert_eq(late.fingerprint(), a.fingerprint())
+  // and both sides keep working from there
+  let more = late.insert(late.len(), " v2")
+  ignore(a.apply_batch(more))
+  assert_eq(a.text(), "quarterly numbers v2")
+  assert_eq(a.fingerprint(), late.fingerprint())
+}

@@ -169,6 +169,12 @@ zigzag(v) = (v << 1) ^ (v >> 31)
 
 - 快照（`encode_snapshot`）= `base_ops()` + `log` + meta。base 就是普通 `INSERT` 帧，
   走同一套解码与集成路径，所以接收方不需要知道"这是压缩过的历史"。
+- 跨 epoch 只能走快照：没压缩的副本后续操作的锚点指向旧 id，传给压缩副本只会停在
+  `pending`。`load_into` 会采纳帧里的状态向量（`note_vector`），否则文本相同、
+  状态向量不同，指纹会对不上。
+- 跨 epoch 只能走快照：没压缩的副本后续操作的锚点指向旧 id，传给压缩副本只会停在
+  `pending`。`load_into` 会采纳帧里的状态向量（`note_vector`），否则文本相同、
+  状态向量不同，指纹会对不上。
 - 状态向量里仍然会出现已折叠客户端的条目（压缩后的 base 覆盖了它们）。因此编码帧时
   **客户端表必须包含状态向量里出现的 client**，否则 SV 按索引编码会指向 -1 并抛
   `BadClient` —— 这是 `collect_clients_with(ops, sv)` 存在的原因。

@@ -19,8 +19,11 @@ pub fn load_into(doc : @crdt.Doc, data : Array[Byte]) -> Int32 raise CodecError 
   let _ = doc.flush_pending()
   let after = doc.state_vector()
   // Adopt the sender's vector as well: the operations say what the text is, the
-  // vector says how far the sender considers itself caught up. Done after the
-  // count, which asks 
+  // vector says how far the sender considers itself caught up. A folded snapshot
+  // carries no operations for the folded clients at all, so without this the
+  // reopened replica would disagree with its sender on the state vector -- and
+  // therefore on the fingerprint -- while showing identical text.
+  doc.note_vector(frame.state_vector)
   novel_ops(before, after)
 }
 

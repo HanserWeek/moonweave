@@ -127,3 +127,33 @@ test "compacting a fully deleted document leaves an empty but valid base" {
   assert_eq(after.length(), 5)
   assert_true(a.check_invariants())
 }
+
+///|
+/// Why compaction is a coordinated operation.
+///
+/// The base gives every visible character a *new* id. A replica that did not fold
+/// keeps the old ids in its slab, so the operations it types afterwards carry
+/// anchors that no longer exist anywhere -- they queue in `pending` forever and
+/// the text never arrives. This is the failure mode `Session::compact` prevents by
+/// refusing to fold unless every replica is at the same state vector.
+///
+/// The way back is a snapshot, not a delta: the lagging replica bootstraps from
+/// the folded replica's bytes.
+test "folding one replica alone strands the other's later insert" {
+  let a = @crdt.Doc::new(31)
+  let b = @crdt.Doc::new(32)
+  let ops = a.insert(0, "shared paragraph")
+  ignore(b.apply_batch(ops))
+  assert_true(a.compact())
+  assert_eq(a.epoch(), 1)
+  assert_eq(b.epoch(), 0)
+  // b types at the start: its `right_origin` is a pre-fold id that a no longer has.
+  let from_b = b.insert(0, "B: ")
+  ignore(a.apply_batch(from_b))
+  assert_eq(a.text(), "shared paragraph")
+  assert_eq(a.pending(), from_b.length())
+  assert_eq(b.text(), "B: shared paragraph")
+  // The sanctioned recovery -- bootstrap the lagging side from the folded
+  // snapshot -- is covered in `codec/compact_test.mbt`, because `crdt` cannot
+  // depend on `codec`.
+}
