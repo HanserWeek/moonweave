@@ -9,14 +9,25 @@ pub struct Session {
   name : String
   peers : Array[String]
   docs : Map[String, @crdt.Doc]
+  presence : @aware.Presence
   mut frames : Int32
   mut bytes : Int32
+  mut aware_bytes : Int32
   log : Array[String]
 }
 
 ///|
 pub fn Session::new(name : String) -> Session {
-  { name, peers: [], docs: Map([]), frames: 0, bytes: 0, log: [], }
+  {
+    name,
+    peers: [],
+    docs: Map([]),
+    presence: @aware.Presence::new(),
+    frames: 0,
+    bytes: 0,
+    aware_bytes: 0,
+    log: [],
+  }
 }
 
 ///|
@@ -34,10 +45,20 @@ pub fn Session::peers(self : Session) -> Array[String] {
 }
 
 ///|
-/// Add a replica under `name`, identified on the wire by `client`.
+/// Add a replica under `name`, identified on the wire by `client`. Joining also
+/// publishes a presence record, so the other replicas learn the name and colour
+/// before the user has typed anything.
 pub fn Session::join(self : Session, name : String, client : Int32) -> Unit {
   self.docs[name] = @crdt.Doc::new(client)
   self.peers.push(name)
+  let peer : @aware.Peer = {
+    client,
+    name,
+    color: @aware.color_for(client),
+    cursor: 0,
+    clock: 1,
+  }
+  ignore(self.presence.apply(peer))
   self.log.push("join \{name} as replica \{client}")
 }
 
@@ -87,6 +108,145 @@ pub fn Session::set_meta(
   let doc = self.peer(peer)
   ignore(doc.set_meta(key, value))
   self.log.push("meta \{peer} \{key}=\{value}")
+}
+
+///|
+/// Move one replica's cursor. This travels on the presence channel: it is
+/// weather, not history, so it never enters the document or its snapshot.
+pub fn Session::set_cursor(self : Session, peer : String, pos : Int32) -> Unit {
+  let doc = self.peer(peer)
+  let clock = self.presence.next_clock(doc.replica()) + 1
+  let entry : @aware.Peer = {
+    client: doc.replica(),
+    name: peer,
+    color: @aware.color_for(doc.replica()),
+    cursor: pos,
+    clock,
+  }
+  ignore(self.presence.apply(entry))
+}
+
+///|
+/// Everybody this session believes is present, ordered by client id.
+pub fn Session::presence(self : Session) -> Array[@aware.Peer] {
+  self.presence.list()
+}
+
+///|
+/// Drop presence entries for replicas that are no longer connected.
+pub fn Session::prune_presence(self : Session) -> Int32 {
+  let alive : Array[Int32] = []
+  for name in self.peers {
+    alive.push(self.peer(name).replica())
+  }
+  let gone = self.presence.prune(alive)
+  if gone > 0 {
+    self.log.push("pruned \{gone} presence entr(ies)")
+  }
+  gone
+}
+
+///|
+/// Encode the presence view as one frame, for the transport to ship.
+pub fn Session::aware_frame(self : Session) -> Array[Byte] {
+  let wire = self.presence.encode()
+  self.aware_bytes = self.aware_bytes + wire.length()
+  wire
+}
+
+///|
+/// Merge a presence frame from a transport. Returns the number of entries that
+/// changed; an unreadable frame costs nothing but the cursor.
+pub fn Session::merge_aware(self : Session, data : Array[Byte]) -> Int32 {
+  let remote = @aware.Presence::decode(data) catch { _ => return 0 }
+  let changed = self.presence.merge(remote)
+  self.aware_bytes = self.aware_bytes + data.length()
+  changed
+}
+
+///|
+/// Undo the last batch of one replica. The operations are ordinary text edits, so
+/// they have to be shipped to the other replicas like any other change.
+pub fn Session::undo(self : Session, peer : String) -> Array[@crdt.Op] {
+  let ops = self.peer(peer).undo()
+  self.log.push("undo \{peer}: \{ops.length()} ops")
+  ops
+}
+
+///|
+/// Redo the last undone batch of one replica.
+pub fn Session::redo(self : Session, peer : String) -> Array[@crdt.Op] {
+  let ops = self.peer(peer).redo()
+  self.log.push("redo \{peer}: \{ops.length()} ops")
+  ops
+}
+
+///|
+/// A replica leaves the room (closed tab, dropped connection). Its document is
+/// kept — the room still knows what it wrote — but it stops being a live peer and
+/// its cursor disappears from presence.
+pub fn Session::leave(self : Session, name : String) -> Bool {
+  let mut found = false
+  let mut client = 0
+  let kept : Array[String] = []
+  for peer in self.peers {
+    if peer == name {
+      found = true
+      client = self.peer(peer).replica()
+    } else {
+      kept.push(peer)
+    }
+  }
+  if !found {
+    return false
+  }
+  self.peers.clear()
+  for peer in kept {
+    self.peers.push(peer)
+  }
+  ignore(self.presence.drop(client))
+  self.log.push("leave \{name} (replica \{client})")
+  true
+}
+
+///|
+/// Ship one replica's undo/redo operations to another replica.
+pub fn Session::ship(
+  self : Session,
+  to : String,
+  ops : Array[@crdt.Op],
+) -> Int32 {
+  if ops.length() == 0 {
+    return 0
+  }
+  let wire = @codec.encode_delta(ops)
+  let target = self.peer(to)
+  let frame = @codec.decode_lenient(wire)
+  ignore(target.apply_batch(frame.ops))
+  self.frames = self.frames + 1
+  self.bytes = self.bytes + wire.length()
+  wire.length()
+}
+
+///|
+/// Save one replica to a snapshot blob a browser tab could put in local storage.
+pub fn Session::save(self : Session, peer : String) -> Array[Byte] {
+  let blob = @codec.save(self.peer(peer))
+  self.log.push("save \{peer}: \{blob.length()} bytes")
+  blob
+}
+
+///|
+/// Load a stored snapshot into an existing replica. This is a merge, not an
+/// overwrite: whatever the replica did while the tab was closed survives.
+pub fn Session::load(
+  self : Session,
+  peer : String,
+  blob : Array[Byte],
+) -> Int32 {
+  let applied = @codec.load_into(self.peer(peer), blob) catch { _ => 0 }
+  self.log.push("load \{peer}: \{applied} ops from \{blob.length()} bytes")
+  applied
 }
 
 ///|

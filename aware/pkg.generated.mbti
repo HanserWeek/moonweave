@@ -14,6 +14,8 @@ pub const MAGIC_1 : Int32 = 0x57
 
 pub const VERSION : Int32 = 1
 
+pub fn color_for(Int32) -> Int32
+
 pub fn is_aware_frame(Array[Byte]) -> Bool
 
 // Errors

@@ -86,6 +86,18 @@ pub fn Presence::list(self : Presence) -> Array[Peer] {
 }
 
 ///|
+/// A stable colour for a client id, as `0xRRGGBB`. Deterministic so that every
+/// replica draws the same person in the same colour without shipping a palette
+/// table around.
+pub fn color_for(client : Int32) -> Int32 {
+  let palette : Array[Int32] = [
+    0x4F8CFF, 0x35C08A, 0xF2A93B, 0xE2564E, 0x9B6BF2, 0x27B7C4, 0xD96FA8, 0x8FA33C,
+  ]
+  let idx = if client < 0 { -client } else { client }
+  palette[idx % palette.length()]
+}
+
+///|
 /// Publish a new version of one peer.
 ///
 /// Returns `true` when the entry was newer than what we held. The comparison is

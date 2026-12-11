@@ -2,6 +2,7 @@
 package "HanserWeek/moonweave/session"
 
 import {
+  "HanserWeek/moonweave/aware",
   "HanserWeek/moonweave/crdt",
 }
 
@@ -14,24 +15,37 @@ pub struct Session {
   name : String
   peers : Array[String]
   docs : Map[String, @crdt.Doc]
+  presence : @aware.Presence
   mut frames : Int32
   mut bytes : Int32
+  mut aware_bytes : Int32
   log : Array[String]
 }
+pub fn Session::aware_frame(Self) -> Array[Byte]
 pub fn Session::converged(Self) -> Bool
 pub fn Session::delete(Self, String, Int32, Int32) -> Unit
 pub fn Session::history(Self) -> Array[String]
 pub fn Session::join(Self, String, Int32) -> Unit
+pub fn Session::leave(Self, String) -> Bool
+pub fn Session::load(Self, String, Array[Byte]) -> Int32
+pub fn Session::merge_aware(Self, Array[Byte]) -> Int32
 pub fn Session::name(Self) -> String
 pub fn Session::new(String) -> Self
 pub fn Session::peer(Self, String) -> @crdt.Doc
 pub fn Session::peers(Self) -> Array[String]
+pub fn Session::presence(Self) -> Array[@aware.Peer]
+pub fn Session::prune_presence(Self) -> Int32
+pub fn Session::redo(Self, String) -> Array[@crdt.Op]
 pub fn Session::report(Self) -> String
+pub fn Session::save(Self, String) -> Array[Byte]
+pub fn Session::set_cursor(Self, String, Int32) -> Unit
 pub fn Session::set_meta(Self, String, String, String) -> Unit
+pub fn Session::ship(Self, String, Array[@crdt.Op]) -> Int32
 pub fn Session::stats(Self) -> (Int32, Int32)
 pub fn Session::sync(Self, String, String) -> Int32
 pub fn Session::sync_all(Self) -> Int32
 pub fn Session::type_text(Self, String, Int32, String) -> Unit
+pub fn Session::undo(Self, String) -> Array[@crdt.Op]
 
 // Type aliases
 

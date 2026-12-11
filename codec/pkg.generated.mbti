@@ -45,6 +45,10 @@ pub fn encode_snapshot(@crdt.Doc) -> Array[Byte]
 
 pub fn from_hex(String) -> Array[Byte]
 
+pub fn load_into(@crdt.Doc, Array[Byte]) -> Int32 raise CodecError
+
+pub fn packed_bytes(@crdt.Doc) -> Int32
+
 pub fn push_char(Array[Byte], Char) -> Unit
 
 pub fn push_string(Array[Byte], String) -> Unit
@@ -53,7 +57,11 @@ pub fn push_svarint(Array[Byte], Int32) -> Unit
 
 pub fn push_uvarint(Array[Byte], Int32) -> Unit
 
+pub fn save(@crdt.Doc) -> Array[Byte]
+
 pub fn to_hex(Array[Byte]) -> String
+
+pub fn verify_snapshot(@crdt.Doc, Array[Byte]) -> (Bool, String) raise CodecError
 
 // Errors
 pub suberror CodecError {

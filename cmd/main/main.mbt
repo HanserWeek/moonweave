@@ -15,7 +15,13 @@ fn usage() -> Unit {
   println("")
   println("  demo    three peers edit offline, then merge; prints the reports")
   println("  wire    wire format size report and round-trip proof")
-  println("  chaos   50 randomised partitions, reorderings and merges")
+  println(
+    "  chaos   50 randomised partitions, reorderings and merges" +
+    "`n" +
+    "  collab  presence cursors, a mergeable undo, and a peer leaving" +
+    "`n" +
+    "  persist save a snapshot, edit elsewhere, reload and merge",
+  )
 }
 
 ///|
@@ -196,6 +202,10 @@ fn main {
     bench()
   } else if command == "chaos" {
     chaos()
+  } else if command == "collab" {
+    collab()
+  } else if command == "persist" {
+    persist()
   } else {
     usage()
   }
