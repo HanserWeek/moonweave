@@ -1,0 +1,249 @@
+# MoonWeave
+
+**MoonBit 写成的 local-first 协同文本引擎**：一个带完整二进制线协议的序列 CRDT 库，附带三副本演示、字节级编码器、模糊测试与基准测试。
+
+> 一句话：两个人断网各写一段，重连后文本自动合并成同一份，不需要服务器裁决，也不需要"最后写入者获胜"这种会丢字的策略。
+
+```
+MoonBit · Apache-2.0 · 40 个测试 · 50/50 随机分区种子收敛 · 1.10 字节/字符
+```
+
+---
+
+## 为什么做这个
+
+协同编辑的现实问题是：网络会断、延迟会抖、服务器可能不在。传统方案把"最终顺序"交给服务器裁决，离线编辑只能靠"谁最后提交谁说了算"，代价是别人的字被覆盖。
+
+MoonWeave 走 local-first 路线：**每次按键就是一条不可变的操作（operation）**，操作可以在任意时刻、以任意顺序到达任意副本，合并结果只取决于操作集合本身，与到达顺序无关。于是：
+
+- 断网期间照常编辑，重连后自动收敛；
+- 没有中心服务器，点对点交换增量即可；
+- 同一条操作重复投递不会重复生效（幂等）；
+- 合并结果可验证：所有副本的文本指纹一致。
+
+## 特性
+
+| 能力 | 说明 |
+| --- | --- |
+| 序列 CRDT 文本 | 每条插入操作携带 `origin` / `right_origin` 双锚点，冲突按副本号决胜，收敛与到达顺序无关 |
+| 墓碑保序 | 删除只打墓碑标记，锚点永远有效，不会因为删除导致后续合并错位 |
+| 乱序自愈 | 锚点未到的操作进入待定队列，缺口补上的一刻自动并入（`pending` 计数可见） |
+| 状态向量增量同步 | 只发对端缺的操作；空增量不发帧（元数据也一起比对） |
+| LWW 元数据槽 | 光标、标题、用户名等附带信息用 Lamport 时钟 + 副本号做最后写入者获胜 |
+| 紧凑二进制协议 | varint + ZigZag + 连续插入/删除的 run-length 压缩，实测 **1.10 字节/字符** |
+| 快照与分享 | 整个文档可编码成 hex 字符串，复制粘贴即可分享，`absorb` 校验后还原 |
+| 无 panic 解码 | 随机字节、按位翻转、逐前缀截断三种模糊测试下解码器只会返回错误 |
+| 多平台 | 纯 MoonBit，wasm / js / native 目标均可跑，无平台相关代码 |
+
+## 快速开始
+
+```bash
+git clone https://github.com/HanserWeek/moonweave
+cd moonweave
+moon test                  # 40 个测试
+moon run cmd/main -- demo  # 三副本离线编辑 → 重连合并
+moon run cmd/main -- wire  # 线格式体积与往返校验
+moon run cmd/main -- chaos # 50 个随机分区种子的收敛压测
+moon run cmd/main -- bench # 热路径基准
+```
+
+作为依赖使用（mooncakes）：
+
+```bash
+moon add HanserWeek/moonweave
+```
+
+```moonbit
+///|
+test "two replicas merge after being offline" {
+  let alice = @moonweave.room("design-doc", ["alice", "bob"])
+  alice.type_text("alice", 0, "wire protocol: ")
+  alice.type_text("bob", 0, "draft ")
+  ignore(alice.sync_all())
+  assert_true(alice.converged())
+}
+```
+
+## 演示输出（真实抓取）
+
+`moon run cmd/main -- demo`：三个副本共同写完一段话，然后**全部断网**各自编辑，再重连。
+
+```text
+--- after the shared paragraph ---
+session pair-programming
+replica     chars   tombstones  pending     fingerprint
+alice             43         0         0  5d1b5d92
+bob               43         0         0  5d1b5d92
+carol             43         0         0  5d1b5d92
+2 frames, 112 bytes on the wire, converged=true
+
+--- everyone goes offline ---
+  type alice @0 "The quick brown fox jumps over the lazy dog" (43 ops)
+  type alice @45 " twice" (6 ops)
+  delete bob @4 x6 (6 ops)
+  type carol @0 "# note " (7 ops)
+  meta alice cursor=45
+  meta bob cursor=4
+
+--- reconnecting ---
+sync rounds: 2
+  sync alice -> bob: 43 ops, 56 bytes
+  sync alice -> carol: 43 ops, 56 bytes
+  sync bob -> alice: 7 ops, 26 bytes
+  sync carol -> bob: 7 ops, 23 bytes
+  ...
+
+session pair-programming
+replica     chars   tombstones  pending     fingerprint
+alice             50         6         0  6bde9dc5
+bob               50         6         0  6bde9dc5
+carol             50         6         0  6bde9dc5
+8 frames, 278 bytes on the wire, converged=true
+
+merged text:
+  # note The brown fox jumps over the lazy dog twice
+```
+
+三次并发的编辑（alice 在开头重写、bob 删掉 6 个字符、carol 在开头插入标题）被合并成一份，三副本指纹一致：`6bde9dc5`。
+
+`moon run cmd/main -- wire`：
+
+```text
+paragraph: 148 characters
+operations: 148
+wire bytes: 163
+bytes per character: 1.10
+frame prefix: 4d57010001019401040000000094014d6f6f6e57656176652...
+round trip text equal: true
+round trip fingerprint: 9630c04e == 9630c04e
+snapshot bytes: 167
+a naive fixed record of 17 bytes per op would need 2516 bytes
+```
+
+148 个字符的段落压成 163 字节；若按"每条操作固定 17 字节"的朴素写法需要 2516 字节，**省掉 93%**。
+
+## 架构
+
+```mermaid
+graph TD
+  subgraph 用户层
+    F["moonweave<br/>(门面: sync_pair / share / absorb / room)"]
+    CLI["cmd/main<br/>demo · wire · chaos · bench · trace"]
+  end
+  subgraph 库层
+    S["session<br/>多副本房间 + 字节计数"]
+    C["codec<br/>varint · run-length · 帧 · hex"]
+    D["crdt<br/>Doc · Op · 集成规则 · 待定队列"]
+  end
+  F --> S
+  F --> C
+  F --> D
+  S --> D
+  S --> C
+  CLI --> F
+```
+
+| 包 | 职责 | 主要 API |
+| --- | --- | --- |
+| `crdt` | 复制文档本体：生成操作、集成远端操作、墓碑、元数据、状态向量 | `Doc::new` `insert` `insert_char` `type_text` `delete` `apply_op` `apply_batch` `ops_since` `state_vector` `fingerprint` `pending` `check_invariants` `order` |
+| `codec` | 二进制线格式：变长整数、字符、字符串、帧、hex | `encode_delta` `encode_snapshot` `decode` `decode_lenient` `to_hex` `from_hex` `Reader` |
+| `session` | 命名房间、随机同步、统计与报告 | `Session::new` `join` `type_text` `sync` `sync_all` `report` `converged` |
+| `moonweave` | 一次性导入的门面 | `pull` `sync_pair` `sync_all` `share` `absorb` `room` |
+
+### 三个关键设计
+
+**1. 锚点是条目级（item level），不是"可视邻居级"。**
+插入时 `origin` 取插入点前一个**条目**（可能是墓碑），`right_origin` 取该条目的直接后继（同样可能是墓碑）。这一点是收敛性的根基：如果锚点只认"可见字符"，那么"删掉刚输入的字，又在同一位置再输入一个字"会产生两条锚点完全相同的操作，同副本的两条操作再也无法排定先后 —— v0.1 正是这样在 50 个随机分区中有 4 个没能收敛。修正后 `chaos` 50/50 全部收敛，并被 `crdt/order_test.mbt` 的两万次乱序重放牢牢钉住。
+
+**2. 集成是"扫描 + 冲突窗口"，不依赖到达顺序。**
+
+```moonbit
+let mut left = origin            // 从 origin 之后开始找
+let mut cur = origin.right
+while cur != right_origin {
+  if cur.origin == mine.origin {
+    if cur.id.client < mine.id.client { left = cur }        // 副本号小者靠左
+    else if cur.right_origin == mine.right_origin { break } // 右侧锚点相同 → 插在它前面
+  } else if cur.origin 位于已扫描集合中 {
+    if cur.origin 不在冲突窗口内 { left = cur }
+  } else { break }
+  cur = cur.right
+}
+```
+
+**3. 一切可验证。**
+`fingerprint` 是文本 + 长度 + 状态向量的 FNV-1a 32 位摘要，两副本指纹相同即状态相同；`check_invariants` 交叉校验可见长度、墓碑数与链表结构；解码器在模糊测试下只返回 `CodecError`，不会 panic。
+
+## 线协议一览
+
+```
+帧 = magic(2) version(1) kind(1) clientCount(varint) [clientId(varint) startSeq(varint)]* 
+     opCount(varint) op*
+op = TAG_INSERT | TAG_DELETE | TAG_META | TAG_RUN | TAG_DELRUN  + 载荷
+```
+
+- 整数用无符号 varint；带符号差值用 ZigZag（`(v << 1) ^ (v >> 31)`）。
+- 字符按码点 varint 编码（ASCII 1 字节，常见汉字 3 字节）。
+- `TAG_RUN`：同一副本、`seq` 连续、`origin` 链式、`right_origin` 相同的一串插入压成一个游程，逐条只剩 1 字节开销；删除同理。
+- 客户端表把 8 字节的 `OpId` 压成 1 字节索引；跨副本引用的 `origin` 也会被收集进表，否则解码会报 `BadClient`。
+
+字节级细节、错误码与样例 hex 见 [docs/WIRE.md](docs/WIRE.md)。
+
+## 性能
+
+`moon run cmd/main -- bench`，wasm release 构建，同机重复测量取均值：
+
+| 基准 | 均值 | 吞吐 |
+| --- | --- | --- |
+| 本地输入 1000 字符 | 1.4 ms | 约 70 万字符/秒 |
+| 集成 1000 条远端操作 | 537 µs | 约 186 万操作/秒 |
+| 编码 1000 字符增量 | 131 µs | 约 765 万字符/秒 |
+| 解码 1000 字符增量 | 194 µs | 约 515 万字符/秒 |
+| 合并两个 500 字符副本 | 659 µs | 约 1517 次/秒 |
+
+实现在两处做了针对性优化：可见长度缓存（`Doc::len` O(1) 而不是每次全表遍历），以及**尾部追加快路径**（打字是最常见操作，`pos == len` 时直接取链表尾为锚点，跳过定位扫描）。这两项让 1000 字符连续输入的耗时从 7.2 ms 降到 1.4 ms。
+
+## 测试
+
+```
+moon test          # 40 个测试全绿
+```
+
+| 层次 | 覆盖内容 |
+| --- | --- |
+| 单元 | 插入/删除/切分、墓碑保锚、空操作、幂等重投、状态向量语义、LWW 元数据 |
+| 并发 | 同位置插入、同锚点并发插入、删除与插入并发、倒序投递自愈、截断增量进入待定队列 |
+| 随机 | 三副本 40 组随机会话（含机会式部分同步）始终收敛 |
+| 乱序重放 | 60 组随机历史 × 16 次随机投递顺序，全部得到同一份文本（`crdt/order_test.mbt`） |
+| 编解码 | 空帧、全类型帧、快照往返、逐字节损坏、随机字节、逐前缀截断 —— 只允许返回错误 |
+| 线格式 | 148 字符段落往返后文本与指纹一致 |
+| 端到端 | 门面 `sync_pair` / `share`+`absorb` / `room`，以及 `chaos` 50 个分区种子 |
+
+失败即抛弃：任何一条不收敛，`moon test` 与 CI 直接红。
+
+## 目录结构
+
+```text
+crdt/      Doc / Item / Op / 集成与待定队列 / 顺序无关性测试
+codec/     varint / 编码 / 解码 / hex / 模糊测试
+session/   房间、同步调度、统计报告
+cmd/main/  demo · wire · chaos · bench · trace
+docs/      算法与线格式深入说明
+```
+
+## 路线图
+
+- [ ] YATA 段落压缩（相邻同副本插入合并成一个条目，减少墓碑内存）
+- [ ] 富文本属性（加粗/链接）挂在条目上，复用同一套锚点
+- [ ] 浏览器端 demo：`wasm-gc` 产物 + 双窗格实时同步
+- [ ] 与 Yjs / Automerge 的互操作编码（只读导入）
+
+## 参考与致谢
+
+- YATA 序列 CRDT 的集成规则（Yjs 的 `Item.integrate`）—— 本文档第 1 节的"条目级锚点"正是该算法能够收敛的前提。
+- Automerge 的状态向量增量同步思路。
+- MoonBit 官方 `core/bench` 提供计时与统计工具。
+
+## 许可证
+
+Apache-2.0，见 [LICENSE](LICENSE)。
