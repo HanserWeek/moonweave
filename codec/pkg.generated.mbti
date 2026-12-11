@@ -1,0 +1,99 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "HanserWeek/moonweave/codec"
+
+import {
+  "HanserWeek/moonweave/crdt",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const FLAG_NONE : Int32 = 0
+
+pub const FLAG_SOME : Int32 = 1
+
+pub const KIND_DELTA : Int32 = 0
+
+pub const KIND_SNAPSHOT : Int32 = 1
+
+pub const MAGIC_0 : Int32 = 0x4D
+
+pub const MAGIC_1 : Int32 = 0x57
+
+pub const TAG_DELETE : Int32 = 2
+
+pub const TAG_DELRUN : Int32 = 5
+
+pub const TAG_INSERT : Int32 = 1
+
+pub const TAG_META : Int32 = 3
+
+pub const TAG_RUN : Int32 = 4
+
+pub const VERSION : Int32 = 1
+
+pub fn collect_clients(Array[@crdt.Op]) -> Array[Int32]
+
+pub fn decode(Array[Byte]) -> Frame raise CodecError
+
+pub fn decode_lenient(Array[Byte]) -> Frame
+
+pub fn encode_delta(Array[@crdt.Op]) -> Array[Byte]
+
+pub fn encode_frame(Array[@crdt.Op], FrameKind, Array[(Int32, Int32)]) -> Array[Byte]
+
+pub fn encode_snapshot(@crdt.Doc) -> Array[Byte]
+
+pub fn from_hex(String) -> Array[Byte]
+
+pub fn push_char(Array[Byte], Char) -> Unit
+
+pub fn push_string(Array[Byte], String) -> Unit
+
+pub fn push_svarint(Array[Byte], Int32) -> Unit
+
+pub fn push_uvarint(Array[Byte], Int32) -> Unit
+
+pub fn to_hex(Array[Byte]) -> String
+
+// Errors
+pub suberror CodecError {
+  Truncated
+  BadMagic
+  BadVersion(Int32)
+  BadKind(Int32)
+  BadTag(Int32)
+  BadFlag(Int32)
+  BadClient(Int32)
+  Overflow
+}
+
+// Types and methods
+pub(all) struct Frame {
+  kind : FrameKind
+  ops : Array[@crdt.Op]
+  state_vector : Array[(Int32, Int32)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FrameKind {
+  Delta
+  Snapshot
+}
+
+pub struct Reader {
+  data : Array[Byte]
+  mut pos : Int32
+}
+pub fn Reader::at_end(Self) -> Bool
+pub fn Reader::new(Array[Byte]) -> Self
+pub fn Reader::read_char(Self) -> Char raise CodecError
+pub fn Reader::read_string(Self) -> String raise CodecError
+pub fn Reader::read_svarint(Self) -> Int32 raise CodecError
+pub fn Reader::read_tag(Self) -> Int32 raise CodecError
+pub fn Reader::read_u8(Self) -> Int32 raise CodecError
+pub fn Reader::read_uvarint(Self) -> Int32 raise CodecError
+pub fn Reader::remaining(Self) -> Int32
+
+// Type aliases
+
+// Traits
