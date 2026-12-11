@@ -1,8 +1,10 @@
 pkgtype(kind: "executable")
 
 import {
-  "HanserWeek/moonweave/crdt",
+  "HanserWeek/moonweave/aware",
   "HanserWeek/moonweave/codec",
+  "HanserWeek/moonweave/crdt",
+  "HanserWeek/moonweave/session",
 }
 
 options(

@@ -1,11 +1,11 @@
 # MoonWeave
 
-**MoonBit 写成的 local-first 协同文本引擎**：一个带完整二进制线协议的序列 CRDT 库，附带三副本演示、字节级编码器、模糊测试与基准测试。
+**MoonBit 写成的 local-first 协同文本引擎**：一个带完整二进制线协议的序列 CRDT 库，附带三副本演示、跨标签页实时协作、字节级编码器、属性模糊测试与基准测试。
 
 [![check](https://github.com/HanserWeek/moonweave/actions/workflows/stable_check.yml/badge.svg)](https://github.com/HanserWeek/moonweave/actions/workflows/stable_check.yml)
 [![release](https://img.shields.io/github/v/release/HanserWeek/moonweave)](https://github.com/HanserWeek/moonweave/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-40%20passing-brightgreen.svg)](README.md#测试)
+[![tests](https://img.shields.io/badge/tests-76%20passing-brightgreen.svg)](README.md#测试)
 [![wire](https://img.shields.io/badge/wire-1.1%20byte%2Fchar-informational.svg)](docs/WIRE.md)
 
 > 一句话：两个人断网各写一段，重连后文本自动合并成同一份，不需要服务器裁决，也不需要"最后写入者获胜"这种会丢字的策略。
@@ -39,6 +39,8 @@ MoonWeave 走 local-first 路线：**每次按键就是一条不可变的操作�
 | 紧凑二进制协议 | varint + ZigZag + 连续插入/删除的 run-length 压缩，实测 **1.10 字节/字符** |
 | 快照与分享 | 整个文档可编码成 hex 字符串，复制粘贴即可分享，`absorb` 校验后还原 |
 | 无 panic 解码 | 随机字节、按位翻转、逐前缀截断三种模糊测试下解码器只会返回错误 |
+| 跨标签页实时协作 | 浏览器 Demo 用 BroadcastChannel + localStorage 在真实标签页之间传帧，合并仍在 MoonBit 里 |
+| 属性模糊测试 | 4 副本随机编辑/删除/撤销/快照/部分投递，24 组投递顺序验证顺序无关性；`minimize` 能把失败缩到最短前缀 |
 | 多平台 | 纯 MoonBit，wasm / js / native 目标均可跑，无平台相关代码 |
 
 ## 快速开始
@@ -46,11 +48,13 @@ MoonWeave 走 local-first 路线：**每次按键就是一条不可变的操作�
 ```bash
 git clone https://github.com/HanserWeek/moonweave
 cd moonweave
-moon test                  # 40 个测试
-moon run cmd/main -- demo  # 三副本离线编辑 → 重连合并
-moon run cmd/main -- wire  # 线格式体积与往返校验
-moon run cmd/main -- chaos # 50 个随机分区种子的收敛压测
-moon run cmd/main -- bench # 热路径基准
+moon test                    # 76 个测试
+moon run cmd/main -- demo    # 三副本离线编辑 → 重连合并
+moon run cmd/main -- wire    # 线格式体积与往返校验
+moon run cmd/main -- chaos   # 50 个随机分区种子的收敛压测
+moon run cmd/main -- fuzz    # 属性模糊测试：200 组种子 + 乱序重放
+moon run cmd/main -- minimize 2  # 把某个种子的顺序依赖缩到最短前缀
+moon run cmd/main -- bench   # 热路径基准
 ```
 
 作为依赖使用（mooncakes）：
@@ -126,8 +130,19 @@ a naive fixed record of 17 bytes per op would need 2516 bytes
 
 148 个字符的段落压成 163 字节；若按"每条操作固定 17 字节"的朴素写法需要 2516 字节，**省掉 93%**。
 
-## 架构
+## 多标签页实时协作
 
+在线 Demo 里还有第三张卡片：**不是两个窗格模拟，而是真的两个浏览器标签页**。每个标签页是一个独立副本，用 `BroadcastChannel` 传帧、`localStorage` 做离线存档，两条连接上流动的帧就是本库的二进制格式，合并逻辑仍然是 MoonBit 编译出来的那份代码。
+
+![跨标签页协作](docs/tabs.png)
+
+- 打开两个标签页，任一页打字，另一页立刻跟着变；
+- 关掉标签页再打开，`localStorage` 把它从上次离开处恢复（截图里那句"从上次离开处恢复 10 个操作"）；
+- 状态行显示 `字符 / 墓碑 / 待定 / 指纹 / 收发帧数`，两个标签页的指纹始终一致；
+- 光标位置走 LWW 元数据槽，对端光标以彩色标签实时显示；
+- 撤销/重做只作用于本标签页自己的编辑（每步一批），撤销的删除会把字符原地复活 —— 这条路径正是下面那个模糊测试逼出来的算法修复。
+
+## 架构
 ```mermaid
 graph TD
   subgraph 用户层
@@ -166,8 +181,11 @@ let mut left = origin            // 从 origin 之后开始找
 let mut cur = origin.right
 while cur != right_origin {
   if cur.origin == mine.origin {
-    if cur.id.client < mine.id.client { left = cur }        // 副本号小者靠左
-    else if cur.right_origin == mine.right_origin { break } // 右侧锚点相同 → 插在它前面
+    if (cur.id.client, cur.id.seq) < (mine.id.client, mine.id.seq) {
+      left = cur                                             // 同源兄弟按 (副本号, 序号) 排序
+    } else if cur.right_origin == mine.right_origin {
+      break                                                  // 右侧锚点相同 → 插在它前面
+    }
   } else if cur.origin 位于已扫描集合中 {
     if cur.origin 不在冲突窗口内 { left = cur }
   } else { break }
@@ -175,7 +193,12 @@ while cur != right_origin {
 }
 ```
 
-**3. 一切可验证。**
+只比副本号是不够的：同一个副本"打字 → 删掉 → 在原地再打一个字"会留下两条**同源同副本**的兄弟条目，副本号分不开它们，先后就只能取决于到达顺序。加上序号做第二关键字后，这种兄弟关系才有确定次序（`crdt/regress_test.mbt` 第一条用例）。
+
+**3. 撤销的复活贴着墓碑落位。**
+撤销一次删除，不是按"删除当时的左右邻居"重新播种字符 —— 那套锚点可能已经被别人插过东西，复活出来的字符会跟着到达顺序漂移。正确做法是把 `right_origin` 钉在那条墓碑自身上、`origin` 取墓碑当前左邻：新字符唯一可能的位置就是"紧贴墓碑之前"，没有第二个条目能抢这个位置，乱序投递也落回原地（`crdt/regress_test.mbt` 第二条用例）。
+
+**4. 一切可验证。**
 `fingerprint` 是文本 + 长度 + 状态向量的 FNV-1a 32 位摘要，两副本指纹相同即状态相同；`check_invariants` 交叉校验可见长度、墓碑数与链表结构；解码器在模糊测试下只返回 `CodecError`，不会 panic。
 
 ## 线协议一览
@@ -199,18 +222,18 @@ op = TAG_INSERT | TAG_DELETE | TAG_META | TAG_RUN | TAG_DELRUN  + 载荷
 
 | 基准 | 均值 | 吞吐 |
 | --- | --- | --- |
-| 本地输入 1000 字符 | 1.4 ms | 约 70 万字符/秒 |
-| 集成 1000 条远端操作 | 537 µs | 约 186 万操作/秒 |
-| 编码 1000 字符增量 | 131 µs | 约 765 万字符/秒 |
-| 解码 1000 字符增量 | 194 µs | 约 515 万字符/秒 |
-| 合并两个 500 字符副本 | 659 µs | 约 1517 次/秒 |
+| 本地输入 1000 字符 | 773 µs | 1.3 M 字符/秒 |
+| 集成 1000 条远端操作 | 172 µs | 5.8 M 操作/秒 |
+| 编码 1000 字符增量 | 64 µs | 15.6 M 字符/秒 |
+| 解码 1000 字符增量 | 52 µs | 19.3 M 字符/秒 |
+| 合并两个 500 字符副本 | 230 µs | 4.3 k 次合并/秒 |
 
-实现在两处做了针对性优化：可见长度缓存（`Doc::len` O(1) 而不是每次全表遍历），以及**尾部追加快路径**（打字是最常见操作，`pos == len` 时直接取链表尾为锚点，跳过定位扫描）。这两项让 1000 字符连续输入的耗时从 7.2 ms 降到 1.4 ms。
+实现在两处做了针对性优化：可见长度缓存（`Doc::len` O(1) 而不是每次全表遍历），以及**尾部追加快路径**（打字是最常见操作，`pos == len` 时直接取链表尾为锚点，跳过定位扫描）。这两项让 1000 字符连续输入的耗时从 7.2 ms 降到 0.77 ms。
 
 ## 测试
 
 ```
-moon test          # 40 个测试全绿
+moon test          # 76 个测试全绿
 ```
 
 | 层次 | 覆盖内容 |
@@ -219,28 +242,34 @@ moon test          # 40 个测试全绿
 | 并发 | 同位置插入、同锚点并发插入、删除与插入并发、倒序投递自愈、截断增量进入待定队列 |
 | 随机 | 三副本 40 组随机会话（含机会式部分同步）始终收敛 |
 | 乱序重放 | 60 组随机历史 × 16 次随机投递顺序，全部得到同一份文本（`crdt/order_test.mbt`） |
+| 属性模糊 | 4 副本 × 120 步随机编辑/撤销/快照/部分投递 × 200 组种子，每组再验 24 种投递顺序（`cmd/main/fuzz.mbt`） |
+| 回归 | 模糊测试抓到的两个顺序依赖缺陷，各自压成 5 行可读用例（`crdt/regress_test.mbt`） |
 | 编解码 | 空帧、全类型帧、快照往返、逐字节损坏、随机字节、逐前缀截断 —— 只允许返回错误 |
 | 线格式 | 148 字符段落往返后文本与指纹一致 |
 | 端到端 | 门面 `sync_pair` / `share`+`absorb` / `room`，以及 `chaos` 50 个分区种子 |
 
 失败即抛弃：任何一条不收敛，`moon test` 与 CI 直接红。
 
+模糊测试工具链的用法、两个缺陷的来龙去脉见 [docs/TESTING.md](docs/TESTING.md)。
+
 ## 目录结构
 
 ```text
-crdt/      Doc / Item / Op / 集成与待定队列 / 顺序无关性测试
+crdt/      Doc / Item / Op / 集成与待定队列 / 撤销 / 顺序无关性与回归测试
 codec/     varint / 编码 / 解码 / hex / 模糊测试
-session/   房间、同步调度、统计报告
-cmd/main/  demo · wire · chaos · bench · trace
-web/       浏览器 demo：两个副本 + 断网开关，MoonBit 编译到 JS 后驱动 DOM
-docs/      算法与线格式深入说明
+session/   房间、同步调度、统计报告、增量补齐（missing_ops）
+cmd/main/  demo · wire · chaos · bench · fuzz · minimize · trace · collab · persist
+web/       浏览器 demo：双窗格断网演示、快照导入导出、跨标签页实时协作
+docs/      算法 / 线格式 / 测试方法深入说明
 ```
 
 ## 路线图
 
-- [ ] YATA 段落压缩（相邻同副本插入合并成一个条目，减少墓碑内存）
+- [x] 浏览器端 demo：MoonBit 编译到 JS + 双窗格实时同步
+- [x] 跨标签页协作：BroadcastChannel 传输 + localStorage 离线存档
+- [x] 属性模糊测试与失败最小化工具
 - [ ] 富文本属性（加粗/链接）挂在条目上，复用同一套锚点
-- [ ] 浏览器端 demo：`wasm-gc` 产物 + 双窗格实时同步
+- [ ] WASM 宿主（`wasm-gc` 产物直接供宿主调用，而不是编一路 JS）
 - [ ] 与 Yjs / Automerge 的互操作编码（只读导入）
 
 ## 参考与致谢

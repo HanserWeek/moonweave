@@ -79,6 +79,12 @@
 
       section.card { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
       section.card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin: 0 0 12px; }
+      .peerrow { display: flex; gap: 10px; flex-wrap: wrap; min-height: 26px; margin-top: 4px; }
+      .peer { display: inline-flex; align-items: center; gap: 7px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; font-size: 12.5px; }
+      .peer em { color: var(--muted); font-style: normal; }
+      .pdot { width: 8px; height: 8px; border-radius: 50%; }
+      #tabText { width: 100%; min-height: 130px; resize: vertical; background: #0e1218; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 14px; font: 14px/1.7 "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+      a.btna { text-decoration: none; display: inline-flex; align-items: center; font-size: 13.5px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 15px; color: var(--ink); }
       #hex { width: 100%; min-height: 84px; resize: vertical; background: #0e1218; color: #a9b6d0; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: 12.5px/1.6 "JetBrains Mono", Consolas, monospace; word-break: break-all; }
       .hint { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
       .keys { color: var(--muted); font-size: 12.5px; margin-top: 14px; }
@@ -133,6 +139,25 @@
       </div>
 
       <section class="card">
+        <h2>跨标签页协作 · 真的两条连接</h2>
+        <div class="chips" style="margin-bottom:14px">
+          <span class="chip" id="tabMe">本标签 —</span>
+          <span class="chip" id="tabStat">字符 0 · 墓碑 0 · 待定 0</span>
+          <span class="chip" id="tabWire">发出 0 帧 · 收到 0 条</span>
+          <span class="chip" id="tabUndo">可撤销 0 · 可重做 0</span>
+        </div>
+        <div class="toolbar" style="margin:0 0 14px">
+          <a class="btna" href="./" target="_blank" rel="noopener">↗ 新开一个标签页</a>
+          <button id="btnUndo">撤销</button>
+          <button id="btnRedo">重做</button>
+          <button class="ghost" id="btnTabClear">清空（并删本地存档）</button>
+        </div>
+        <textarea id="tabText" spellcheck="false" placeholder="在这里打字；另开一个标签页，两边会互相合并，光标位置也会互相显示。"></textarea>
+        <div id="peerList"></div>
+        <p class="hint" id="tabNote">新副本；多开一个标签页就能看到合并</p>
+      </section>
+
+      <section class="card">
         <h2>快照分享</h2>
         <textarea id="hex" spellcheck="false" placeholder="点“导出快照”得到整份文档的十六进制编码；把任意一段合法快照粘贴进来，点“导入为 Bob”即可还原成一个新副本。"></textarea>
         <p class="hint" id="hexinfo">快照 = 状态向量 + 全部操作，自带校验，导入时不需要服务器。</p>
@@ -143,7 +168,7 @@
       </div>
 
       <footer class="page">
-        <span>MoonWeave 0.2.0 · Apache-2.0</span>
+        <span>MoonWeave 0.3.0 · Apache-2.0</span>
         <a href="https://github.com/HanserWeek/moonweave">源码与文档</a>
         <a href="https://github.com/HanserWeek/moonweave/blob/main/docs/ALGORITHM.md">算法说明</a>
         <a href="https://github.com/HanserWeek/moonweave/blob/main/docs/WIRE.md">线格式</a>

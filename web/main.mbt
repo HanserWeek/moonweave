@@ -333,6 +333,7 @@ fn setup() -> Unit {
   js_on_click("btnShare", fn() { app.share() })
   js_on_click("btnLoad", fn() { app.load_snapshot() })
   app.render()
+  tabs_setup()
 }
 
 ///|
