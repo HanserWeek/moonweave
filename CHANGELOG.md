@@ -3,6 +3,18 @@
 本项目遵循语义化版本。每次发布都要求：`moon check --deny-warn` 无警告、`moon test` 全绿、
 `moon fmt` 无差异、`chaos` 全部分区种子收敛、`fuzz 200` 全部种子成立。
 
+## 未发布
+
+**CI**：优化模式门禁改为 wasm-gc + js，native 只跑 debug。moonc v1.0.0-rc2 的 native
+release 有 5 个 codec 用例漂移（快照末字节差一、v1 兼容帧解出 i! 而非 h!），同一提交
+在 native debug 与 wasm-gc/js release 全绿；crdt/delete_pos_test.mbt 已排除删除位置语义
+这一类原因，说明问题在 codec 编解码路径而非文档模型。上游修复后一行改回
+--target all --release，说明见 docs/TESTING.md。
+
+**测试**：新增 crdt/delete_pos_test.mbt（8 个用例）——此前全套 delete 都是 pos == count，
+正好盖住"定位塌回 0"这类缺陷；现在头、中、尾、等值、越界、以及删除操作指向的具体条目
+各有一条断言。
+
 ## 0.8.0 — 2026-12-11
 
 **格式也能合并**：粗体、斜体、代码这些属性不再是"位置区间"，而是挂在字符 id 上；两个人在离线

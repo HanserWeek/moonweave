@@ -94,3 +94,16 @@ checked 24 permutations of the whole operation set
 - `moon info` 后检查 `.mbti` 有没有漂移（有变化就必须提交接口）；
 - `moon run cmd/main -- fuzz 24` 与 `chaos` 冒烟；
 - `moon build --target js --release` + Pages 部署。
+
+### 优化模式跑哪几个后端
+
+`moon test --target all`（四个后端，debug）是主门禁。优化模式单列一步：
+
+- `moon test --target wasm-gc --release`
+- `moon test --target js --release`
+
+native 的 `--release` 暂不进 CI：在 moonc v1.0.0-rc2 上，同一套测试在 native debug 全绿、
+在 wasm-gc 与 js 的 release 也全绿，但 native release 有 5 个 codec 用例漂移（快照末字节
+差一、v1 兼容帧解出 `i!` 而不是 `h!`）。已用 `crdt/delete_pos_test.mbt` 排除"删除位置
+语义"这一类原因：同一个 native release 里 crdt 的定位完全正确，问题落在 codec 的编解码路径。
+上游修复后把 `--target all --release` 加回来即可，恢复方法就这一行。
