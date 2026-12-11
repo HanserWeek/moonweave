@@ -24,6 +24,12 @@ pub fn OpId::new(client : Int32, seq : Int32) -> OpId {
 }
 
 ///|
+/// `client:seq` - the form used in traces, frame dumps and diagnostics.
+pub fn OpId::to_string(self : OpId) -> String {
+  "\{self.client}:\{self.seq}"
+}
+
+///|
 /// Insertion of a single character.
 ///
 /// `origin` is the identifier of the character that was immediately to the left
@@ -64,12 +70,33 @@ pub(all) struct MetaOp {
 }
 
 ///|
-/// The three operation kinds the wire format understands.
+/// Attribution of one formatting attribute to a set of characters.
+///
+/// Rich text in a sequence CRDT is a property of the characters, not of the
+/// text as a string of markup: "these five characters are bold" has to survive
+/// concurrent insertion and deletion, so the operation names its targets
+/// explicitly. Applying it is last-writer-wins **per character and per key**,
+/// ordered by the mark's own `id`, which makes it commutative: two replicas that
+/// receive the same marks in different orders keep the same attributes.
+///
+/// `value` is `""` for "remove this attribute", so clearing a range is the same
+/// operation as setting one.
+#derive(Debug, Eq, Hash)
+pub(all) struct MarkOp {
+  id : OpId
+  targets : Array[OpId]
+  key : String
+  value : String
+}
+
+///|
+/// The operation kinds the wire format understands.
 #derive(Debug)
 pub enum Op {
   Ins(InsertOp)
   Del(DeleteOp)
   Meta(MetaOp)
+  Mark(MarkOp)
 }
 
 ///|
@@ -79,6 +106,7 @@ pub fn Op::id(self : Op) -> OpId? {
     Ins(op) => Some(op.id)
     Del(op) => Some(op.by)
     Meta(_) => None
+    Mark(op) => Some(op.id)
   }
 }
 
@@ -103,6 +131,17 @@ pub fn Op::describe(self : Op) -> String {
       ":" +
       op.by.seq.to_string()
     Meta(op) => "meta " + op.key + "=" + op.value + " ts=" + op.ts.to_string()
+    Mark(op) =>
+      "mark " +
+      op.key +
+      "=" +
+      (if op.value == "" { "-" } else { op.value }) +
+      " x" +
+      op.targets.length().to_string() +
+      " @" +
+      op.id.client.to_string() +
+      ":" +
+      op.id.seq.to_string()
   }
 }
 
@@ -150,6 +189,25 @@ pub fn Op::as_delete(self : Op) -> DeleteOp? {
 pub fn Op::as_meta(self : Op) -> MetaOp? {
   match self {
     Meta(op) => Some(op)
+    _ => None
+  }
+}
+
+///|
+/// Build a formatting mark: set `key = value` on every character in `targets`.
+pub fn op_mark(
+  id : OpId,
+  targets : Array[OpId],
+  key : String,
+  value : String,
+) -> Op {
+  Mark({ id, targets, key, value, })
+}
+
+///|
+pub fn Op::as_mark(self : Op) -> MarkOp? {
+  match self {
+    Mark(op) => Some(op)
     _ => None
   }
 }

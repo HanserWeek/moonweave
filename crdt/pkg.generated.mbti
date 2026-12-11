@@ -10,6 +10,8 @@ pub fn op_delete(OpId, OpId) -> Op
 
 pub fn op_insert(OpId, OpId?, OpId?, Char) -> Op
 
+pub fn op_mark(OpId, Array[OpId], String, String) -> Op
+
 pub fn op_meta(String, String, Int32, Int32) -> Op
 
 // Errors
@@ -18,6 +20,7 @@ pub fn op_meta(String, String, Int32, Int32) -> Op
 pub enum Action {
   Add(Array[AddSlot])
   Remove(Array[RmSlot])
+  Format(String, Array[MkSlot])
 }
 
 pub struct AddSlot {
@@ -56,6 +59,10 @@ pub fn Doc::adopt_base(Self, Array[(Int32, Int32)]) -> Unit
 pub fn Doc::adopt_state_vector(Self, Array[(Int32, Int32)]) -> Unit
 pub fn Doc::apply_batch(Self, Array[Op]) -> Int32
 pub fn Doc::apply_op(Self, Op) -> Bool
+pub fn Doc::attr_keys(Self) -> Array[String]
+pub fn Doc::attr_winner_at(Self, Int32, String) -> OpId?
+pub fn Doc::attrs_at(Self, Int32) -> Map[String, String]
+pub fn Doc::attrs_of(Self, OpId) -> Map[String, String]
 pub fn Doc::base_ops(Self) -> Array[Op]
 pub fn Doc::base_vector(Self) -> Array[(Int32, Int32)]
 pub fn Doc::can_redo(Self) -> Bool
@@ -70,10 +77,13 @@ pub fn Doc::fingerprint(Self) -> String
 pub fn Doc::flush_pending(Self) -> Int32
 pub fn Doc::has_op(Self, Op) -> Bool
 pub fn Doc::history(Self) -> String
+pub fn Doc::id_at(Self, Int32) -> OpId?
+pub fn Doc::ids(Self) -> Array[OpId]
 pub fn Doc::insert(Self, Int32, String) -> Array[Op]
 pub fn Doc::insert_char(Self, Int32, Char) -> Array[Op]
 pub fn Doc::lamport(Self) -> Int32
 pub fn Doc::len(Self) -> Int32
+pub fn Doc::mark(Self, Int32, Int32, String, String) -> Array[Op]
 pub fn Doc::meta(Self, String) -> String?
 pub fn Doc::meta_keys(Self) -> Array[String]
 pub fn Doc::meta_ops(Self) -> Array[Op]
@@ -94,6 +104,7 @@ pub fn Doc::set_meta(Self, String, String) -> Op
 pub fn Doc::slab_size(Self) -> Int32
 pub fn Doc::state_vector(Self) -> Array[(Int32, Int32)]
 pub fn Doc::text(Self) -> String
+pub fn Doc::to_html(Self) -> String
 pub fn Doc::tombstones(Self) -> Int32
 pub fn Doc::type_text(Self, Int32, String) -> Array[Op]
 pub fn Doc::undo(Self) -> Array[Op]
@@ -115,6 +126,15 @@ pub struct Item {
   mut deleted : Bool
   mut left : Int32
   mut right : Int32
+  attrs : Map[String, (String, OpId)]
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct MarkOp {
+  id : OpId
+  targets : Array[OpId]
+  key : String
+  value : String
 }
 
 #derive(Eq, Hash, @debug.Debug)
@@ -125,14 +145,22 @@ pub(all) struct MetaOp {
   client : Int32
 }
 
+pub struct MkSlot {
+  target : OpId
+  old : String
+  new : String
+}
+
 #derive(@debug.Debug)
 pub enum Op {
   Ins(InsertOp)
   Del(DeleteOp)
   Meta(MetaOp)
+  Mark(MarkOp)
 }
 pub fn Op::as_delete(Self) -> DeleteOp?
 pub fn Op::as_insert(Self) -> InsertOp?
+pub fn Op::as_mark(Self) -> MarkOp?
 pub fn Op::as_meta(Self) -> MetaOp?
 pub fn Op::describe(Self) -> String
 pub fn Op::id(Self) -> OpId?
@@ -144,6 +172,7 @@ pub(all) struct OpId {
   seq : Int32
 }
 pub fn OpId::new(Int32, Int32) -> Self
+pub fn OpId::to_string(Self) -> String
 
 pub struct RmSlot {
   id : OpId

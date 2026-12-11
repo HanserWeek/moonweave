@@ -15,6 +15,30 @@
 /// reproducible by passing the same seed.
 
 ///|
+fn opt_id(id : @crdt.OpId?) -> String {
+  match id {
+    None => "-"
+    Some(v) => v.to_string()
+  }
+}
+
+///|
+fn mark_count(ops : Array[@crdt.Op]) -> Int32 {
+  let mut n = 0
+  for op in ops {
+    if op.as_mark() is Some(_) {
+      n += 1
+    }
+  }
+  n
+}
+
+///|
+/// Attribute keys the fuzzer toggles. Plain booleans plus one key whose value is
+/// free text, so the run-length merging in the HTML renderer is exercised too.
+let fuzz_keys : Array[String] = ["b", "i", "u", "s", "code", "a"]
+
+///|
 fn fuzz_seed(seed : Int32, steps : Int32) -> (Bool, String, Int32) {
   let s = @session.Session::new("fuzz-\{seed}")
   let names = ["a", "b", "c", "d"]
@@ -29,12 +53,26 @@ fn fuzz_seed(seed : Int32, steps : Int32) -> (Bool, String, Int32) {
     let who = names[rng.below(4)]
     let doc = s.peer(who)
     let action = rng.below(100)
-    if action < 55 {
+    if action < 50 {
       let pos = rng.below(doc.len() + 1)
       s.type_text(who, pos, rng_letter(rng, step).to_string())
-    } else if action < 75 && doc.len() > 0 {
+    } else if action < 68 && doc.len() > 0 {
       s.delete(who, rng.below(doc.len()), 1)
-    } else if action < 85 {
+    } else if action < 80 && doc.len() > 0 {
+      // Formatting: the operation that names its own targets, so a shuffle can
+      // deliver it before they exist. Convergence must survive that.
+      let key = fuzz_keys[rng.below(fuzz_keys.length())]
+      let pos = rng.below(doc.len())
+      let span = rng.below(doc.len() - pos) + 1
+      let value = if rng.below(4) == 0 { "" } else { "1" }
+      let ops = s.format(who, pos, span, key, value)
+      if ops.length() > 0 {
+        let target = names[rng.below(4)]
+        if target != who {
+          ignore(s.ship(target, ops))
+        }
+      }
+    } else if action < 88 {
       let ops = s.undo(who)
       if ops.length() > 0 {
         undo_live = undo_live + 1
@@ -65,6 +103,13 @@ fn fuzz_seed(seed : Int32, steps : Int32) -> (Bool, String, Int32) {
           0,
         )
       }
+      if applied >= 0 && scratch.to_html() != doc.to_html() {
+        return (
+          false,
+          "snapshot lost formatting at seed \{seed} step \{step}: [\{scratch.to_html()}] vs [\{doc.to_html()}]",
+          0,
+        )
+      }
     } else {
       // partial delivery, the way a real network drops in and out
       let from = names[rng.below(4)]
@@ -78,12 +123,51 @@ fn fuzz_seed(seed : Int32, steps : Int32) -> (Bool, String, Int32) {
   ignore(s.sync_all())
   let first = s.peer("a")
   let all_ops = first.ops()
+  let want_html = first.to_html()
   for pseed in 0..<6 {
     let replay = replay_in_order(all_ops, pseed + 1)
     if replay != first.text() {
       println("  replay [\{pseed}]: [\{replay}]")
       println("  live      : [\{first.text()}]")
       return (false, "seed \{seed}: order dependence, permutation \{pseed}", 0)
+    }
+    let replay_html = replay_html_in_order(all_ops, pseed + 1)
+    if replay_html != want_html {
+      println("  replay html [\{pseed}]: [\{replay_html}]")
+      println("  live html      : [\{want_html}]")
+      println("  ops: \{all_ops.length()}, marks: \{mark_count(all_ops)}")
+      let live_ids = first.ids()
+      let replay_d = replay_doc(all_ops, pseed + 1)
+      let replay_ids = replay_d.ids()
+      for i in 0..<live_ids.length() {
+        if live_ids[i] != replay_ids[i] {
+          println(
+            "   id \{i}: live=\{live_ids[i].client}:\{live_ids[i].seq} replay=\{replay_ids[i].client}:\{replay_ids[i].seq}",
+          )
+          break
+        }
+      }
+      for i in 0..<first.len() {
+        let a = first.attr_winner_at(i, "u")
+        let b = replay_d.attr_winner_at(i, "u")
+        if a != b {
+          println(
+            "   u@\{i}: live=\{opt_id(a)} replay=\{opt_id(b)} id=\{live_ids[i].to_string()}",
+          )
+        }
+      }
+      for op in all_ops {
+        if op.as_mark() is Some(m) {
+          println(
+            "   mark \{m.key}=\{m.value} @\{m.id.client}:\{m.id.seq} x\{m.targets.length()}",
+          )
+        }
+      }
+      return (
+        false,
+        "seed \{seed}: formatting depends on order, permutation \{pseed}",
+        0,
+      )
     }
   }
   let want = first.fingerprint()
@@ -111,6 +195,13 @@ fn fuzz_seed(seed : Int32, steps : Int32) -> (Bool, String, Int32) {
     }
     if !d.check_invariants() {
       return (false, "seed \{seed}: \{name} violates a structural invariant", 0)
+    }
+    if d.to_html() != want_html {
+      return (
+        false,
+        "seed \{seed}: \{name} formatting diverged [\{d.to_html()}] vs [\{want_html}]",
+        0,
+      )
     }
   }
   // Compaction phase: fold the history at the common state vector and keep
@@ -197,6 +288,6 @@ fn fuzz(count : Int32) -> Unit {
     "properties held: \{passed}/\{count} seeds · 120 steps each · \{undo_rounds} undo rounds shipped",
   )
   println(
-    "what was checked: convergence, invariants, pending drain, snapshot round-trip, compaction, cross-epoch reconnect",
+    "what was checked: convergence, invariants, pending drain, snapshot round-trip, compaction, cross-epoch reconnect, formatting",
   )
 }

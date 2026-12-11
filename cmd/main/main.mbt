@@ -29,6 +29,7 @@ fn usage() -> Unit {
   println("  frames  hex frames of the conformance scenario        [count]")
   println("  dump    what a decoder recovers from those frames   [count]")
   println("  collab  presence cursors, a mergeable undo, and a peer leaving")
+  println("  format  concurrent formatting offline, then one merged document")
   println("  persist save a snapshot, edit elsewhere, reload and merge")
   println("  compact fold edit history into a base, before and after")
 }
@@ -219,6 +220,8 @@ fn main {
     collab()
   } else if command == "persist" {
     persist()
+  } else if command == "format" {
+    format_demo()
   } else if command == "compact" {
     compact()
   } else if command == "minimize" {

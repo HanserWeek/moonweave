@@ -79,6 +79,10 @@ fn dump_frame(frame : @codec.Frame) -> Unit {
         println(
           "META ts=\{meta.ts} client=\{meta.client} key=\{meta.key} value=\{meta.value}",
         )
+      @crdt.Op::Mark(mark) =>
+        println(
+          "MARK client=\{mark.id.client} seq=\{mark.id.seq} key=\{mark.key} value=\{mark.value} targets=\{mark.targets.length()}",
+        )
     }
   }
 }

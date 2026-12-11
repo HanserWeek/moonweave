@@ -54,7 +54,7 @@ zigzag(v) = (v << 1) ^ (v >> 31)
 ```text
 偏移  字段
 0     magic        2 字节  0x4D 0x57  ("MW")
-2     version      1 字节  当前 1
+2     version      1 字节  当前 2（1 仍然可读）
 3     kind         1 字节  0 = delta, 1 = snapshot
 4     clientCount  varint
       clientId     varint × clientCount       升序
@@ -81,11 +81,20 @@ zigzag(v) = (v << 1) ^ (v >> 31)
 | `0x03` | `TAG_META` | `ts` `clientIndex` `key(string)` `value(string)` |
 | `0x04` | `TAG_RUN` | `clientIndex` `seqDelta(svarint)` `leftAnchor` `rightAnchor` `count` `char × count` |
 | `0x05` | `TAG_DELRUN` | `clientIndex` `seqDelta(svarint)` `targetClientIndex` `targetSeq` `count` |
+| `0x06` | `TAG_MARK` | `clientIndex` `seqDelta(svarint)` `key(string)` `value(string)` `targetCount` `(clientIndex, seq) × targetCount` |
 
-**锚点**：`flag`（0 无 / 1 有），有则再跟 `clientIndex` + `seq`。
+`TAG_MARK` 是 0.8.0 加的（版本号随之 1 → 2），表示"把 `key = value` 写到这些字符上"。
+`value` 为空串是**清除**语义 —— 但清除在副本内部必须留成墓碑（见 `DESIGN.md` 第 4 节），
+否则晚到的旧 mark 会把属性又点亮，结果就依赖到达顺序了。
+
+目标用**绝对 seq** 而不是 delta：一条 mark 的 targets 通常来自不同副本、不同 seq，
+delta 只会在 key 大、区间短时赢一两次，换来的是每个 target 都可能多一个符号位。
+一条覆盖 `n` 个字符的 mark 大约 `5 + len(key) + len(value) + n × 3` 字节。
 
 **`seqDelta`** 是相对"该副本在该帧内上一条操作的 seq"的差值，公式 `seq - last[clientIndex] - 1`。
 连续打字时始终是 `0` → ZigZag `00`，**每字符省掉 1~2 字节**；乱序投递也能编码，因为差值是有符号的。
+
+**锚点**：`flag`（0 无 / 1 有），有则再跟 `clientIndex` + `seq`。
 
 ## 5. 游程压缩
 
@@ -145,6 +154,26 @@ zigzag(v) = (v << 1) ^ (v >> 31)
 真实负载：148 字符的段落 → **163 字节**（1.10 字节/字符）；1000 字符段落 → **1015 字节**。
 作为对照，若每条操作固定 17 字节（tag + 两个 8 字节 id），148 条需要 2516 字节。
 
+带格式的帧（`ab` 两个字符 + `b=1` 覆盖这两个字符，版本字节已是 2）：
+
+```text
+4d 57 02 00 01 00 03
+   04 00 00 00 00 02 61 62                    run:  clientIdx 0, seqΔ 0, 无锚点, 2 字符 "ab"
+   06 00 00 01 62 01 31 02 00 00 00 01        mark: clientIdx 0, seqΔ 0 (即 seq 2), key "b",
+                                              value "1", 2 个目标 (0:0) 与 (0:1)
+```
+
+24 字节，其中 mark 占 12 字节 —— 每目标 3 字节（1 字节 client 下标 + 2 字节 seq），
+由 `n × 3` 那一项解释。同一份文档的快照帧只是多个状态向量段：
+
+```text
+4d 57 02 01 01 00 01 02 03 ...
+                 │  │  │  └── opCount 3
+                 │  │  └───── sv: 1 组 (clientIdx 0, seq 2)
+                 │  └──────── clientCount 1, clientId 0
+                 └─────────── kind = snapshot
+```
+
 ## 7. 错误码
 
 `CodecError` 是 `suberror`，解码路径不允许出现其它异常：
@@ -153,7 +182,7 @@ zigzag(v) = (v << 1) ^ (v >> 31)
 | --- | --- |
 | `Truncated` | 读越界（截断的帧、逐前缀损坏） |
 | `BadMagic` | 头两字节不是 `MW` |
-| `BadVersion(v)` | 版本不是 1 |
+| `BadVersion(v)` | 版本既不是 2（当前）也不是 1（0.7.x 及更早，向前兼容） |
 | `BadKind(v)` | kind 不是 0/1 |
 | `BadTag(v)` | 未知操作 tag，或码点超出 `U+10FFFF` |
 | `BadFlag(v)` | 锚点 flag 不是 0/1 |
@@ -169,9 +198,10 @@ zigzag(v) = (v << 1) ^ (v >> 31)
 
 - 快照（`encode_snapshot`）= `base_ops()` + `log` + meta。base 就是普通 `INSERT` 帧，
   走同一套解码与集成路径，所以接收方不需要知道"这是压缩过的历史"。
-- 跨 epoch 只能走快照：没压缩的副本后续操作的锚点指向旧 id，传给压缩副本只会停在
-  `pending`。`load_into` 会采纳帧里的状态向量（`note_vector`），否则文本相同、
-  状态向量不同，指纹会对不上。
+- 格式也要跟着 base 走：折叠掉的那些 `TAG_MARK` 已经不在 `log` 里了，所以 `base_ops()`
+  在字符之后**按属性游程**补发 mark，id 用 `{ client: base_client, seq: 字符总数 + 游程序号 }`。
+  seq 必须从**字符总数**起算，不能从"已走过的字符数"起算：接收方把 `seq ≤ base 高水位`
+  的操作当成已折叠而丢弃，用错的基数会让前面几段格式凭空消失（0.8.0 修的就是这个）。
 - 跨 epoch 只能走快照：没压缩的副本后续操作的锚点指向旧 id，传给压缩副本只会停在
   `pending`。`load_into` 会采纳帧里的状态向量（`note_vector`），否则文本相同、
   状态向量不同，指纹会对不上。

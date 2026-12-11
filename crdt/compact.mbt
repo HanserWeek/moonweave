@@ -39,6 +39,17 @@
 /// hole would drop the operations that are supposed to fill it.
 
 ///|
+/// Internal: a fresh copy of an attribute map. Compaction must not hand the same
+/// map to two items, or formatting one character would format its neighbour.
+fn copy_attrs(src : Map[String, (String, OpId)]) -> Map[String, (String, OpId)] {
+  let out : Map[String, (String, OpId)] = Map([])
+  for key, entry in src {
+    out[key] = entry
+  }
+  out
+}
+
+///|
 /// The replica id reserved for a compacted base. It has to be an id no real
 /// client would pick: the operations of a base are ordinary inserts as far as the
 /// wire format is concerned, so the only thing separating them from live edits is
@@ -51,6 +62,7 @@ pub fn Doc::compact(self : Doc) -> Bool {
     return false
   }
   let order : Array[Char] = []
+  let formats : Array[Map[String, (String, OpId)]] = []
   let mut cur = self.head
   let mut steps = 0
   while cur != -1 {
@@ -61,6 +73,7 @@ pub fn Doc::compact(self : Doc) -> Bool {
     let item = self.slab[cur]
     if !item.deleted {
       order.push(item.ch)
+      formats.push(copy_attrs(item.attrs))
     }
     cur = item.right
   }
@@ -86,6 +99,7 @@ pub fn Doc::compact(self : Doc) -> Bool {
       } else {
         i + 1
       },
+      attrs: formats[i],
     }
     slab.push(item)
     index.set(id, i)
@@ -195,7 +209,81 @@ pub fn Doc::base_ops(self : Doc) -> Array[Op] {
     }
     cur = item.right
   }
+  // Formatting has to travel with the base too: the mark operations that produced
+  // it were folded away, so it is re-emitted as one run-length mark per attribute
+  // run over the base identifiers. The reserved base client is the largest id in
+  // the system, so these synthesized marks win against any stale mark a peer may
+  // still hold for the same characters - a compacted base is authoritative about
+  // how its own text is formatted.
+  // Mark identifiers have to sit *above* the whole base, not above the characters
+  // walked so far: a receiver treats everything at or below its base high-water as
+  // already folded, so a mark numbered 7 in a ten-character base would be rejected
+  // as duplicate. Count first, then emit.
+  let mut total = 0
+  let mut count = self.head
+  while count != -1 {
+    let item = self.slab[count]
+    if !item.deleted && item.id.client == base_client {
+      total += 1
+    }
+    count = item.right
+  }
+  let runs : Array[Op] = []
+  let mut run_targets : Array[OpId] = []
+  let mut run_attrs : Map[String, String] = Map([])
+  let mut started = false
+  let mut run_index = 0
+  let mut walk = self.head
+  while walk != -1 {
+    let item = self.slab[walk]
+    walk = item.right
+    if item.deleted || item.id.client != base_client {
+      continue
+    }
+    let attrs = effective_attrs(item.attrs)
+    let same = started && same_attrs(run_attrs, attrs)
+    if !same {
+      run_index = emit_runs(runs, run_targets, run_attrs, total, run_index)
+      run_targets = []
+      run_attrs = attrs
+      started = true
+    }
+    run_targets.push(item.id)
+  }
+  run_index = emit_runs(runs, run_targets, run_attrs, total, run_index)
+  let _ = run_index
+  for op in runs {
+    out.push(op)
+  }
   out
+}
+
+///|
+/// Internal: append one mark per attribute of a finished run. Identifiers continue
+/// after the base characters so a mark never collides with one of them.
+fn emit_runs(
+  out : Array[Op],
+  targets : Array[OpId],
+  attrs : Map[String, String],
+  base_count : Int32,
+  start : Int32,
+) -> Int32 {
+  let mut seq = start
+  if targets.length() == 0 {
+    return seq
+  }
+  for key, value in attrs {
+    out.push(
+      Op::Mark({
+        id: { client: base_client, seq: base_count + seq, },
+        targets,
+        key,
+        value,
+      }),
+    )
+    seq += 1
+  }
+  seq
 }
 
 ///|

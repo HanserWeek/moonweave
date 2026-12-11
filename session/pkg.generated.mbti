@@ -26,6 +26,7 @@ pub fn Session::compact(Self) -> Int32
 pub fn Session::converged(Self) -> Bool
 pub fn Session::delete(Self, String, Int32, Int32) -> Unit
 pub fn Session::epochs_agree(Self) -> Bool
+pub fn Session::format(Self, String, Int32, Int32, String, String) -> Array[@crdt.Op]
 pub fn Session::heal_epochs(Self) -> Int32
 pub fn Session::history(Self) -> Array[String]
 pub fn Session::join(Self, String, Int32) -> Unit

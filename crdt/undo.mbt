@@ -35,12 +35,24 @@ pub struct RmSlot {
 }
 
 ///|
+/// One attribute change on one character: `undo` puts `old` back, `redo` puts
+/// `new` in its place. Both directions are the same operation, which is why one
+/// struct is enough.
+pub struct MkSlot {
+  target : OpId
+  old : String
+  new : String
+}
+
+///|
 /// One batch of local edits, in the form undo needs to invert it.
 pub enum Action {
   /// Characters this replica inserted; undoing means deleting them.
   Add(Array[AddSlot])
   /// Characters this replica deleted; undoing means putting them back.
   Remove(Array[RmSlot])
+  /// Formatting this replica applied; undoing means restoring the old values.
+  Format(String, Array[MkSlot])
 }
 
 ///|
@@ -66,6 +78,60 @@ fn Doc::record_add(self : Doc, ops : Array[Op]) -> Unit {
     self.undo_stack.push(Add(slots))
     self.redo_stack.clear()
   }
+}
+
+///|
+/// Internal: remember a local formatting batch, with the values it overwrote.
+fn Doc::record_mark(
+  self : Doc,
+  mark : MarkOp,
+  previous : Array[(OpId, String)],
+) -> Unit {
+  if !self.recording {
+    return
+  }
+  let slots : Array[MkSlot] = []
+  for pair in previous {
+    let (target, old) = pair
+    slots.push({ target, old, new: mark.value, })
+  }
+  if slots.length() > 0 {
+    self.undo_stack.push(Format(mark.key, slots))
+    self.redo_stack.clear()
+  }
+}
+
+///|
+/// Internal: set attributes on specific characters. `wanted` is target -> value,
+/// where `""` removes the attribute. Groups targets by value so one user action
+/// costs one mark per distinct value rather than one per character.
+fn Doc::exec_format(
+  self : Doc,
+  key : String,
+  wanted : Array[(OpId, String)],
+) -> Array[Op] {
+  let ops : Array[Op] = []
+  let groups : Map[String, Array[OpId]] = Map([])
+  let order : Array[String] = []
+  for pair in wanted {
+    let (target, value) = pair
+    if !self.index.contains(target) {
+      continue
+    }
+    if !groups.contains(value) {
+      groups[value] = []
+      order.push(value)
+    }
+    groups[value].push(target)
+  }
+  for value in order {
+    let targets = groups.get(value).unwrap()
+    let mark : MarkOp = { id: self.next_id(), targets, key, value, }
+    if self.integrate_mark(mark) {
+      ops.push(Op::Mark(mark))
+    }
+  }
+  ops
 }
 
 ///|
@@ -222,6 +288,16 @@ pub fn Doc::undo(self : Doc) -> Array[Op] {
       let (o, done) = self.exec_add(Doc::remove_to_add(slots))
       (o, Remove(Doc::add_to_remove(self, done)))
     }
+    Format(key, slots) => {
+      // set every character back to the value it had before the mark
+      let wanted : Array[(OpId, String)] = []
+      let flipped : Array[MkSlot] = []
+      for slot in slots {
+        wanted.push((slot.target, slot.old))
+        flipped.push({ target: slot.target, old: slot.old, new: slot.new, })
+      }
+      (self.exec_format(key, wanted), Format(key, flipped))
+    }
   }
   if ops.length() > 0 {
     self.redo_stack.push(next)
@@ -249,6 +325,15 @@ pub fn Doc::redo(self : Doc) -> Array[Op] {
     Remove(slots) => {
       let (o, done) = self.exec_remove(slots)
       (o, Remove(done))
+    }
+    Format(key, slots) => {
+      let wanted : Array[(OpId, String)] = []
+      let flipped : Array[MkSlot] = []
+      for slot in slots {
+        wanted.push((slot.target, slot.new))
+        flipped.push({ target: slot.target, old: slot.old, new: slot.new, })
+      }
+      (self.exec_format(key, wanted), Format(key, flipped))
     }
   }
   if ops.length() > 0 {

@@ -32,7 +32,7 @@ pub const MAGIC_0 : Int32 = 0x4D
 pub const MAGIC_1 : Int32 = 0x57
 
 ///|
-pub const VERSION : Int32 = 1
+pub const VERSION : Int32 = 2
 
 ///|
 pub const KIND_DELTA : Int32 = 0
@@ -56,6 +56,12 @@ pub const TAG_RUN : Int32 = 4
 ///|
 /// A deletion sweep: `n` consecutive characters removed.
 pub const TAG_DELRUN : Int32 = 5
+
+///|
+/// A formatting mark: client index, signed seq delta, key, value, then `n`
+/// targets as (client index, absolute seq). Version 2 of the format; version 1
+/// frames simply never contain it.
+pub const TAG_MARK : Int32 = 6
 
 ///|
 pub const FLAG_NONE : Int32 = 0
@@ -156,6 +162,21 @@ pub fn collect_clients_with(
         }
       None => ()
     }
+    match op.as_mark() {
+      Some(mark) => {
+        if !seen.contains(mark.id.client) {
+          seen[mark.id.client] = ()
+          out.push(mark.id.client)
+        }
+        for target in mark.targets {
+          if !seen.contains(target.client) {
+            seen[target.client] = ()
+            out.push(target.client)
+          }
+        }
+      }
+      None => ()
+    }
   }
   for pair in extra {
     if !seen.contains(pair.0) {
@@ -222,6 +243,23 @@ fn write_op(
       push_uvarint(out, client_index(clients, entry.client))
       push_string(out, entry.key)
       push_string(out, entry.value)
+    }
+    None => ()
+  }
+  match op.as_mark() {
+    Some(mark) => {
+      out.push(TAG_MARK.to_byte())
+      let ci = client_index(clients, mark.id.client)
+      push_uvarint(out, ci)
+      push_svarint(out, mark.id.seq - last[ci] - 1)
+      last[ci] = mark.id.seq
+      push_string(out, mark.key)
+      push_string(out, mark.value)
+      push_uvarint(out, mark.targets.length())
+      for target in mark.targets {
+        push_uvarint(out, client_index(clients, target.client))
+        push_uvarint(out, target.seq)
+      }
     }
     None => ()
   }

@@ -3,7 +3,7 @@
 ///
 /// Items live in a flat `slab` and are threaded into a doubly linked list by
 /// index. Nothing is ever moved or removed, so an `OpId` keeps pointing at the
-/// same slot for the whole life of the document — that is what lets a replica
+/// same slot for the whole life of the document 鈥?that is what lets a replica
 /// integrate an operation that was generated minutes ago while offline.
 ///
 /// `deleted` items stay in the order as tombstones; `left`/`right` are the
@@ -16,6 +16,10 @@ pub struct Item {
   mut deleted : Bool
   mut left : Int32
   mut right : Int32
+  /// Formatting attributes of this character: key -> (value, the mark that set it).
+  /// The mark identifier is what makes concurrent formatting converge: the larger
+  /// identifier wins per character and per key, whatever the arrival order.
+  attrs : Map[String, (String, OpId)]
 }
 
 ///|
@@ -404,6 +408,12 @@ pub fn Doc::has_op(self : Doc, op : Op) -> Bool {
           (have.ts == entry.ts && have.client >= entry.client)
         None => false
       }
+    Mark(mark) =>
+      if self.folded(mark.id) {
+        true
+      } else {
+        self.seen.contains(mark.id)
+      }
   }
 }
 
@@ -464,6 +474,7 @@ fn Doc::integrate_op(self : Doc, op : Op) -> Bool {
       let _ = self.integrate_meta(entry)
       true
     }
+    Mark(mark) => self.integrate_mark(mark)
   }
 }
 
@@ -482,14 +493,14 @@ fn Doc::anchors_ready(self : Doc, ins : InsertOp) -> Bool {
 }
 
 ///|
-/// Internal: the YATA integration step — the heart of the engine.
+/// Internal: the YATA integration step 鈥?the heart of the engine.
 ///
 /// The insertion point always starts right after `origin`. Then the candidate
 /// window is scanned: while the next item was also inserted against the same
 /// origin (or against an item we just walked over, i.e. it is a sibling of our
 /// position), the two inserts are concurrent and have to be ordered. The
 /// ordering rule is *higher client id goes first*, and because it only looks at
-/// identifiers it is total, antisymmetric and transitive — so every replica
+/// identifiers it is total, antisymmetric and transitive 鈥?so every replica
 /// derives the same order without a coordinator.
 fn Doc::integrate_ins(self : Doc, ins : InsertOp) -> Bool {
   if self.folded(ins.id) {
@@ -551,6 +562,7 @@ fn Doc::integrate_ins(self : Doc, ins : InsertOp) -> Bool {
     deleted: false,
     left,
     right: -1,
+    attrs: Map([]),
   }
   self.slab.push(item)
   if left == -1 {
@@ -668,7 +680,7 @@ fn opt_eq(a : OpId?, b : OpId?) -> Bool {
 ///|
 /// Internal: total order over identifiers, `(client, seq)` ascending.
 ///
-/// Two inserts made by the same replica can share one origin — the replica
+/// Two inserts made by the same replica can share one origin 鈥?the replica
 /// types, deletes what it typed, then types at the same spot again.  Comparing
 /// only the client id cannot separate those siblings, so the sequence number
 /// breaks the tie and makes integration order independent.
@@ -693,7 +705,7 @@ fn count_chars(s : String) -> Int32 {
 ///|
 /// Replica clocks: for every replica, the highest sequence number this document
 /// has integrated. This is the "what do I already have" summary peers exchange
-/// before sending a delta — `state_vector` → `ops_since` is a full anti-entropy
+/// before sending a delta 鈥?`state_vector` 鈫?`ops_since` is a full anti-entropy
 /// round in two small messages.
 pub fn Doc::state_vector(self : Doc) -> Array[(Int32, Int32)] {
   // The base counts as known: a folded operation is, by definition, already in
@@ -745,6 +757,7 @@ pub fn Doc::ops_since(self : Doc, sv : Array[(Int32, Int32)]) -> Array[Op] {
     let keep = match op {
       Ins(ins) => ins.id.seq > sv_floor(sv, ins.id.client)
       Del(del) => del.by.seq > sv_floor(sv, del.by.client)
+      Mark(mark) => mark.id.seq > sv_floor(sv, mark.id.client)
       Meta(_) => false
     }
     if keep {

@@ -127,6 +127,27 @@ pub fn Session::set_cursor(self : Session, peer : String, pos : Int32) -> Unit {
 }
 
 ///|
+/// Format `count` characters at `pos` on behalf of one replica.
+///
+/// The operations are ordinary history (unlike presence): they travel through
+/// the document log, they are undoable, and they converge like any other edit.
+pub fn Session::format(
+  self : Session,
+  peer : String,
+  pos : Int32,
+  count : Int32,
+  key : String,
+  value : String,
+) -> Array[@crdt.Op] {
+  let doc = self.peer(peer)
+  let ops = doc.mark(pos, count, key, value)
+  self.log.push(
+    "format \{peer} @\{pos} x\{count} \{key}=\{value} (\{ops.length()} ops)",
+  )
+  ops
+}
+
+///|
 /// Everybody this session believes is present, ordered by client id.
 pub fn Session::presence(self : Session) -> Array[@aware.Peer] {
   self.presence.list()

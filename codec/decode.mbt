@@ -13,7 +13,9 @@ pub fn decode(data : Array[Byte]) -> Frame raise CodecError {
     raise BadMagic
   }
   let version = r.read_u8()
-  if version != VERSION {
+  // Version 1 frames predate formatting marks and are still accepted: a v1 frame
+  // simply contains no `TAG_MARK`, so decoding it with this reader is exact.
+  if version != VERSION && version != 1 {
     raise BadVersion(version)
   }
   let kind_byte = r.read_u8()
@@ -172,6 +174,27 @@ fn read_op(
     let key = r.read_string()
     let value = r.read_string()
     out.push(@crdt.op_meta(key, value, ts, clients[ci]))
+  } else if tag == TAG_MARK {
+    let ci = r.read_uvarint()
+    if ci < 0 || ci >= clients.length() {
+      raise BadClient(ci)
+    }
+    let seq = last[ci] + 1 + r.read_svarint()
+    last[ci] = seq
+    let key = r.read_string()
+    let value = r.read_string()
+    let count = r.read_uvarint()
+    let targets : Array[@crdt.OpId] = []
+    for _ in 0..<count {
+      let tci = r.read_uvarint()
+      if tci < 0 || tci >= clients.length() {
+        raise BadClient(tci)
+      }
+      targets.push(@crdt.OpId::new(clients[tci], r.read_uvarint()))
+    }
+    out.push(
+      @crdt.op_mark(@crdt.OpId::new(clients[ci], seq), targets, key, value),
+    )
   } else {
     raise BadTag(tag)
   }

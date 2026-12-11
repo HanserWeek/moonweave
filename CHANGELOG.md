@@ -3,6 +3,29 @@
 本项目遵循语义化版本。每次发布都要求：`moon check --deny-warn` 无警告、`moon test` 全绿、
 `moon fmt` 无差异、`chaos` 全部分区种子收敛、`fuzz 200` 全部种子成立。
 
+## 0.8.0 — 2026-12-11
+
+**格式也能合并**：粗体、斜体、代码这些属性不再是"位置区间"，而是挂在字符 id 上；两个人在离线
+状态下给同一段文字加不同格式，重连后得到同一份文档，且不需要谁先谁后的裁决。
+
+- 新：`crdt/marks.mbt` —— `Doc::mark(pos, count, key, value)` 产生一条 mark 操作，`value` 为空
+  串表示清除；`Doc::attrs_at` / `attrs_of` / `attr_keys` / `to_html` 是读侧。
+- 线格式升到 **v2**：新增 `0x06 TAG_MARK`（`key`、`value`、`targetCount`、`(client, seq) × n`）。
+  v1 的快照与增量仍然照读，`BadVersion` 现在只拒"既不是 2 也不是 1"的版本字节。
+- 修（真 bug，模糊测试抓的）：**清除属性时不能删条目**。第一版把被清除的 key 从 map 里移除，
+  于是"旧 mark 晚到"时发现没有对手，又把属性点亮，合并结果依赖到达顺序。现在清除写成空值
+  墓碑并参与 LWW 比较，渲染跳过空值。
+- 修（真 bug）：`compact` 的 base 补发 mark 时用"已走过字符数"当 seq 起点，接收端把前面几段
+  的格式当重复操作丢掉。现在先数全长再发。
+- 新：`Session::format(peer, pos, count, key, value)`；`cmd/main -- format` 演示两人离线
+  加不同格式再重连（输出可直接对照 `moon run cmd/main -- format`）。
+- 新：诊断接口 `Doc::ids()` / `Doc::id_at(pos)` / `Doc::attr_winner_at(pos, key)`，是把
+  "顺序依赖"缩到最小用例时才需要的放大镜。
+- 测试 122 → 124（`crdt/marks_test.mbt` 两条回归：清除是墓碑、新值仍压过墓碑），
+  `fuzz 200` 第一次包含格式化动作，24/24 种子 × 24 种投递顺序全过。
+- 文档：`docs/WIRE.md` 补 mark 帧与真实 hex 样例，`docs/API.md` 补格式化小节，
+  `docs/DESIGN.md` 新增第 4 节"格式为什么挂在字符上"（含这两个 bug）。
+
 ## 0.7.2 — 2026-12-11
 
 **重开自己的快照之后，字打不进去了** —— 这是 `load_into` 那条"读回来继续写"的路径上一个

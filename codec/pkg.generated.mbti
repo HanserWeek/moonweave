@@ -25,11 +25,13 @@ pub const TAG_DELRUN : Int32 = 5
 
 pub const TAG_INSERT : Int32 = 1
 
+pub const TAG_MARK : Int32 = 6
+
 pub const TAG_META : Int32 = 3
 
 pub const TAG_RUN : Int32 = 4
 
-pub const VERSION : Int32 = 1
+pub const VERSION : Int32 = 2
 
 pub fn collect_clients(Array[@crdt.Op]) -> Array[Int32]
 

@@ -102,6 +102,28 @@ doc.history()         // 一份可读的编辑历史（String），用于展示�
 doc.replica()         // 副本号
 ```
 
+格式化（0.8.0）：属性挂在字符上，所以它和字符一样收敛、一样可撤销、一样进快照。
+
+```moonbit
+doc.mark(pos, count, "b", "1")   // 把 [pos, pos+count) 设成 bold，返回 Array[Op]
+doc.mark(pos, count, "b", "")    // 清除：内部留墓碑，晚到的旧 mark 不会把它点亮
+doc.attrs_at(pos)                // Map[String, String]，例如 {"b": "1"}
+doc.attrs_of(op_id)              // 按 id 查，渲染器/远端常用
+doc.attr_keys()                  // 文档里出现过的属性键
+doc.to_html()                    // "<b>ell</b>o"：b/i/u/s/code/a，其它键渲染成 span
+```
+
+`mark` 返回的操作要像其它操作一样发出去；接收端若还没看到目标字符，会把它停在
+`pending`，目标到齐后自动补上（而不是丢掉格式）。
+
+诊断用（不参与合并逻辑，但排查分歧时省事）：
+
+```moonbit
+doc.ids()                        // 每个可见字符的 OpId，按文档序
+doc.id_at(pos)                   // OpId?：两份副本文本相同、格式不同时，先看这里
+doc.attr_winner_at(pos, "b")     // OpId?：这个位置的 bold 是谁赢的
+```
+
 ---
 
 ## 2. 字节：`codec`
@@ -134,6 +156,7 @@ s.join("alice", 101)                      // 名字 + 副本号
 s.join("bob", 102)
 
 s.type_text("alice", 0, "hi")             // 替某人在某位置打字
+s.format("alice", 0, 2, "b", "1")         // 格式化：返回要发出去的操作
 s.set_cursor("alice", 2)                  // presence：光标位置，走 LWW 元数据
 s.sync_all()                              // 全房间互相同步，返回同步轮数
 s.converged()                             // 所有副本的指纹是否一致

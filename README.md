@@ -42,15 +42,16 @@ MoonWeave 走 local-first 路线：**每次按键就是一条不可变的操作�
 | 快照与分享 | 整个文档可编码成 hex 字符串，复制粘贴即可分享，`absorb` 校验后还原 |
 | 无 panic 解码 | 随机字节、按位翻转、逐前缀截断三种模糊测试下解码器只会返回错误 |
 | 跨标签页实时协作 | 浏览器 Demo 用 BroadcastChannel + localStorage 在真实标签页之间传帧，合并仍在 MoonBit 里 |
-"| 墓碑回收 | `Session::compact()` 在全体副本收敛后把历史折叠成一个 base：墓碑归零、快照变小；跨代重连走 `Session::rejoin`（快照替换 + 对齐 id 空间），用增量会被测试挡住 |`n| 属性模糊测试 | 4 副本随机编辑/删除/撤销/快照/部分投递，24 组投递顺序验证顺序无关性；`minimize` 能把失败缩到最短前缀 |
-| 多平台 | 纯 MoonBit，wasm / js / native 目标均可跑，无平台相关代码 |
+| 格式（富文本属性） | 粗体/斜体/代码等字符级属性，按 `(client, seq)` 的 LWW 决胜；清除留墓碑不删条目，乱序到达也收敛（`to_html()` 渲染） |
+| 墓碑回收 | `Session::compact()` 在全体副本收敛后把历史折叠成一个 base：墓碑归零、快照变小；跨代重连走 `Session::rejoin`（快照替换 + 对齐 id 空间），用增量会被测试挡住 |
+| 属性模糊测试 | 4 副本随机编辑/删除/格式化/撤销/快照/部分投递，24 组投递顺序验证顺序无关性；`minimize` 能把失败缩到最短前缀 |
 
 ## 快速开始
 
 ```bash
 git clone https://github.com/HanserWeek/moonweave
 cd moonweave
-moon test                    # 108 个测试
+moon test                    # 124 个测试
 moon run cmd/main -- demo    # 三副本离线编辑 → 重连合并
 moon run cmd/main -- wire    # 线格式体积与往返校验
 moon run cmd/main -- chaos   # 50 个随机分区种子的收敛压测
@@ -58,6 +59,7 @@ moon run cmd/main -- fuzz    # 属性模糊测试：200 组种子 + 乱序重放
 moon run cmd/main -- minimize 2  # 把某个种子的顺序依赖缩到最短前缀
 moon run cmd/main -- bench   # 热路径基准 + 压缩前后的体积对比
 moon run cmd/main -- compact # 墓碑回收：折叠历史前后的字节数，以及折叠后有人重连
+moon run cmd/main -- format  # 两人离线给同一段文字加不同格式，重连后得到同一份文档
 moon run examples            # 三个十行用法：断网合并 / 快照往返 / 五人房间
 moon run examples/offline-notes -- new 101   # 一个能塞进 txt 的笔记（见 examples/offline-notes/README.md）
 ```
@@ -157,6 +159,52 @@ full snapshot                      20022         1x
 ```
 
 两万字的文档里敲一个字，上线只有 **21 字节**（整份快照 20,022 字节）—— 这就是"增量同步"在一帧里的真实价格。
+
+## 富文本：格式也是可合并的
+
+协同编辑器最后都会撞上同一个问题：两个人同时给同一段文字加格式怎么办？区间式的做法（"从第 3 到第 9 个字符是粗体"）在网络抖动时必然错位，因为区间是位置，位置会变。
+
+MoonWeave 把格式做成**字符级属性**：一条 mark 操作携带 `key`、`value` 和一串**字符 id**，而不是区间。字符 id 在任何副本上都是同一串，所以格式化永远落在同一批字符上。两个值冲突时，比较 `(client, seq)` —— 这是所有副本都能独立算出的全序，不需要服务器说谁先到。
+
+`moon run cmd/main -- format`：
+
+```text
+--- shared text ---
+  collaborative editing
+  html: collaborative editing
+
+--- both go offline and format the same span differently ---
+  alice: bold over [0,13)        (1 op)
+  bob  : italic over [9,16)      (1 op)
+  bob  : clear bold over [0,13)  (1 op)
+  alice locally: <b>collaborative</b> editing
+  bob   locally: collabora<i>tive ed</i>iting
+
+--- reconnect ---
+  sync rounds: 2
+  alice: collabora<i>tive ed</i>iting
+  bob  : collabora<i>tive ed</i>iting
+
+both replicas agree, without asking anyone who was first.
+
+--- snapshot round trip ---
+  22 operations, 69 bytes
+  html after reload: collabora<i>tive ed</i>iting
+  same as live: true
+
+--- wire cost of one mark ---
+  8 characters          : 21 bytes
+  a mark over 4 of them : 23 bytes
+```
+
+alice 在离线时把前 13 个字符加粗，bob 在同一段时间里加斜体、**又撤销了加粗**。重连后两边都是 `collabora<i>tive ed</i>iting`：bob 的"清除"带着更大的 `(client, seq)`，所以它压过 alice 的加粗 —— 每个副本都独立算出同样的结论。
+
+这一块踩到并修掉了两个真 bug，都写在 `docs/DESIGN.md` 第 4 节：
+
+1. **清除不能删条目**。第一版把被清除的属性直接从 map 里删掉，于是"旧 mark 晚到"时发现没有对手，又把属性点亮了 —— 合并结果依赖到达顺序。现在清除写成空值墓碑，值本身参与 LWW 比较。
+2. **折叠历史时 mark 的 seq 起点算错**。`compact` 时用"已走过的字符数"当偏移，导致接收端把前面几段的格式当成重复操作丢掉。现在先数一遍全长再发。
+
+`to_html()` 是这一层的渲染出口：同一份文档给出同样的 HTML，块级元素和列表暂不支持（见 `docs/DESIGN.md` 的"已知局限"）。
 
 ## 多标签页实时协作
 
@@ -295,7 +343,7 @@ CI 里跑 `diff`：**文档与编码器一漂移，构建就红**。写这个工
 ## 测试
 
 ```
-moon test          # 108 个测试全绿
+moon test          # 124 个测试全绿
 ```
 
 | 层次 | 覆盖内容 |
@@ -304,12 +352,13 @@ moon test          # 108 个测试全绿
 | 并发 | 同位置插入、同锚点并发插入、删除与插入并发、倒序投递自愈、截断增量进入待定队列 |
 | 随机 | 三副本 40 组随机会话（含机会式部分同步）始终收敛 |
 | 乱序重放 | 60 组随机历史 × 16 次随机投递顺序，全部得到同一份文本（`crdt/order_test.mbt`） |
-| 属性模糊 | 4 副本 × 120 步随机编辑/撤销/快照/部分投递 × 200 组种子，每组再验 24 种投递顺序（`cmd/main/fuzz.mbt`） |
+| 格式 | 同一段时间并发加粗/加斜体/清除、清除晚到不复活、新值压过墓碑、格式随折叠与快照往返（`crdt/marks_test.mbt`） |
+| 属性模糊 | 4 副本 × 120 步随机编辑/删除/格式化/撤销/快照/部分投递 × 200 组种子，每组再验 24 种投递顺序（`cmd/main/fuzz.mbt`） |
 | 回归 | 模糊测试抓到的三个顺序依赖缺陷，各自压成 5 行可读用例（`crdt/regress_test.mbt`） |
 | 编解码 | 空帧、全类型帧、快照往返、逐字节损坏、随机字节、逐前缀截断 —— 只允许返回错误 |
 | 线格式 | 148 字符段落往返后文本与指纹一致；`golden_test.mbt` 用两条 hex 快照钉住 `version = 1` 的字节布局，改编码器不改版本号就变红 |
 | 端到端 | 门面 `sync_pair` / `share`+`absorb` / `room`，以及 `chaos` 50 个分区种子 |
-| 重开快照 | 重开自己的快照后继续打字、重开别人的快照、连续两次重载指纹一致（`cmd/main/snapshot_test.mbt`） |
+| 重开快照 | 重开自己的快照后继续打字、重开别人的快照、连续两次重载指纹一致（`session/reload_test.mbt`） |
 | 应用面 | `examples/offline-notes`：副本号、fork、合并收敛，以及"不 fork 就会丢"的反例 |
 
 失败即抛弃：任何一条不收敛，`moon test` 与 CI 直接红。
@@ -323,7 +372,7 @@ moon test          # 108 个测试全绿
 crdt/      Doc / Item / Op / 集成与待定队列 / 撤销 / 顺序无关性与回归测试
 codec/     varint / 编码 / 解码 / hex / 模糊测试
 session/   房间、同步调度、统计报告、增量补齐（missing_ops）
-cmd/main/  demo · wire · chaos · bench · fuzz · minimize · trace · collab · persist · compact
+cmd/main/  demo · wire · chaos · bench · fuzz · minimize · trace · collab · persist · compact · format
 web/       浏览器 demo：双窗格断网演示、快照导入导出、跨标签页实时协作、中继
 examples/  十行用法（断网合并 / 快照往返 / 五人房间）与 offline-notes 单文件笔记
 docs/      算法 / 线格式 / 测试方法 / 设计取舍 / 评审摘要
@@ -336,7 +385,9 @@ docs/      算法 / 线格式 / 测试方法 / 设计取舍 / 评审摘要
 - [x] 属性模糊测试与失败最小化工具
 - [x] 跨设备协作：40 行哑中继（SSE + POST），带无浏览器的冒烟测试
 - [x] 线格式冻结：金样字节测试 + 版本兼容承诺
-- [ ] 富文本属性（加粗/链接）挂在条目上，复用同一套锚点
+- [x] 富文本属性（加粗/斜体/代码）挂在字符上，复用同一套锚点，清除也走 LWW
+- [ ] 格式的区间压缩（现在一条 mark 按字符发 id，500 字符的 mark ≈1.5KB）
+- [ ] 块级结构（标题、列表）与标记语义（链接目标）
 - [ ] WASM 宿主（`wasm-gc` 产物直接供宿主调用，而不是编一路 JS）
 - [x] 墓碑回收：全体副本状态向量一致时折叠历史（`Session::compact`，见 DESIGN.md 2.9）
 - [ ] 与 Yjs / Automerge 的互操作编码（只读导入）

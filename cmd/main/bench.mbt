@@ -226,6 +226,18 @@ fn naive_json_ops(ops : Array[@crdt.Op]) -> String {
           meta.value +
           "\"}",
         )
+      @crdt.Op::Mark(mark) =>
+        out.write_string(
+          "{\"t\":\"f\",\"id\":" +
+          json_opid(mark.id) +
+          ",\"k\":\"" +
+          mark.key +
+          "\",\"v\":\"" +
+          mark.value +
+          "\",\"n\":" +
+          mark.targets.length().to_string() +
+          "}",
+        )
     }
   }
   out.write_string("]")

@@ -133,5 +133,12 @@ fn op_detail(op : @crdt.Op) -> String {
     Del(del) =>
       "del " + show_id(Some(del.target)) + " by " + show_id(Some(del.by))
     Meta(_) => "meta"
+    Mark(mark) =>
+      "mark " +
+      mark.key +
+      "=" +
+      mark.value +
+      " x" +
+      mark.targets.length().to_string()
   }
 }

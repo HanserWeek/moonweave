@@ -21,7 +21,7 @@ test "golden: snapshot of a three operation document stays byte-identical" {
   inspect(
     @codec.to_hex(@codec.save(doc)),
     content=(
-      #|4d5701010101010003040400000000036869210200000001
+      #|4d5702010101010003040400000000036869210200000001
     ),
   )
 }
@@ -33,7 +33,7 @@ test "golden: delta frame of one burst stays byte-identical" {
   inspect(
     @codec.to_hex(@codec.encode_delta(ops)),
     content=(
-      #|4d5701000102090400000000096d6f6f6e7765617665
+      #|4d5702000102090400000000096d6f6f6e7765617665
     ),
   )
 }
