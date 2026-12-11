@@ -399,9 +399,22 @@ docs/      算法 / 线格式 / 测试方法 / 设计取舍 / 评审摘要
 - [x] 墓碑回收：全体副本状态向量一致时折叠历史（`Session::compact`，见 DESIGN.md 2.9）
 - [ ] 与 Yjs / Automerge 的互操作编码（只读导入）
 
+## 定位：它在生态里补哪一块
+
+MoonBit 生态里已经有 UI 框架、编译后端、数据格式、领域库，但**没有"文档状态如何在无服务器、
+会断网、会乱序的环境下收敛"这一层**。任何多端应用都会撞上它：服务端裁决断网就瘫痪，时间戳覆盖
+会吞掉别人的输入，整份文档广播在移动端不可接受。
+
+MoonWeave 就是这一层：CRDT 内核 + 状态向量增量 + 紧凑线格式 + 快照压缩，全部在 MoonBit 里实现，
+编译到原生 / WASM / JS 四个后端。它不和应用项目抢赛道 —— UI 框架需要协同，但 UI 框架本身不解决
+合并语义。
+
+- 与同批获奖项目的关系、适用场景与明确不适用场景：[`docs/POSITIONING.md`](docs/POSITIONING.md)
+- 申报书（可直接粘贴到提交表单）：[`docs/SUBMISSION.md`](docs/SUBMISSION.md)
+
 ## 参考与致谢
 
-- YATA 序列 CRDT 的集成规则（Yjs 的 `Item.integrate`）—— 本文档第 1 节的"条目级锚点"正是该算法能够收敛的前提。
+- YATA 序列 CRDT 的集成规则（Yjs 的 `Item.integrate`）—— 本文档第 1 节的"条目级锚点"正是该算法能够收敛的前提。代码没有移植 Yjs：数据结构、线格式、CLI 与浏览器适配都是按 MoonBit 重写的。
 - Automerge 的状态向量增量同步思路。
 - MoonBit 官方 `core/bench` 提供计时与统计工具。
 

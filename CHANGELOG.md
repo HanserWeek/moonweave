@@ -5,6 +5,12 @@
 
 ## 未发布
 
+**文档**：新增 docs/POSITIONING.md（与同批获奖项目不重叠的论证、适用/不适用场景、与 Yjs /
+Automerge 的差异）与 docs/SUBMISSION.md（按赛事"项目申报书样本"结构填好的申报书）；README
+加「定位：它在生态里补哪一块」一节并链接两份文档。
+
+## 未发布
+
 **CI**：优化模式门禁改为 wasm-gc + js，native 只跑 debug。moonc v1.0.0-rc2 的 native
 release 有 5 个 codec 用例漂移（快照末字节差一、v1 兼容帧解出 i! 而非 h!），同一提交
 在 native debug 与 wasm-gc/js release 全绿；crdt/delete_pos_test.mbt 已排除删除位置语义
