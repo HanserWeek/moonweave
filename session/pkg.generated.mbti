@@ -22,6 +22,7 @@ pub struct Session {
   log : Array[String]
 }
 pub fn Session::aware_frame(Self) -> Array[Byte]
+pub fn Session::compact(Self) -> Int32
 pub fn Session::converged(Self) -> Bool
 pub fn Session::delete(Self, String, Int32, Int32) -> Unit
 pub fn Session::history(Self) -> Array[String]

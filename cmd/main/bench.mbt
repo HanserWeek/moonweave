@@ -144,6 +144,7 @@ fn bench() -> Unit {
   println("")
   bench_wire_baselines(typed_ops, wire, typed)
   bench_incremental()
+  bench_compaction()
 }
 
 ///|
@@ -261,4 +262,35 @@ fn format_rate(rate : Double, unit : String) -> String {
   } else {
     "\{round1(rate)} \{unit}/s"
   }
+}
+
+///|
+/// What folding the history costs and what it buys, on a document that has been
+/// edited the way real documents are: a lot of typing, then a lot of deleting.
+fn bench_compaction() -> Unit {
+  let reps = 20
+  let docs : Array[@crdt.Doc] = []
+  for i in 0..<reps {
+    let doc = bench_typed_doc(200 + i, 4000)
+    ignore(doc.delete(200, 1500))
+    docs.push(doc)
+  }
+  let before_snapshot = @codec.encode_snapshot(docs[0]).length()
+  let before_tombs = docs[0].tombstones()
+  // Time the rewrite itself, not the typing that filled the document.
+  let start = @benchmark.monotonic_clock_start()
+  for doc in docs {
+    ignore(doc.compact())
+  }
+  let us = @benchmark.monotonic_clock_end(start) / reps.to_double()
+  let after_snapshot = @codec.encode_snapshot(docs[0]).length()
+  println("")
+  println("compaction of a 4000 character document with 1500 deleted:")
+  println(
+    "  tombstone reclaim: \{before_tombs} -> \{docs[0].tombstones()}   slab \{4000} -> \{docs[0].slab_size()}",
+  )
+  println(
+    "  snapshot: \{before_snapshot} B -> \{after_snapshot} B   mean time \{round1(us / 1000.0)} ms",
+  )
+  println("  throughput: \{format_rate(4000.0 / (us / 1000000.0), "char")}")
 }

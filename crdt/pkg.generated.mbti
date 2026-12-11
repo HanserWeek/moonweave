@@ -49,15 +49,21 @@ pub struct Doc {
   undo_stack : Array[Action]
   redo_stack : Array[Action]
   mut recording : Bool
+  base : Map[Int32, Int32]
+  mut epoch : Int32
 }
 pub fn Doc::apply_batch(Self, Array[Op]) -> Int32
 pub fn Doc::apply_op(Self, Op) -> Bool
+pub fn Doc::base_ops(Self) -> Array[Op]
+pub fn Doc::base_vector(Self) -> Array[(Int32, Int32)]
 pub fn Doc::can_redo(Self) -> Bool
 pub fn Doc::can_undo(Self) -> Bool
 pub fn Doc::char_at(Self, Int32) -> Char?
 pub fn Doc::check_invariants(Self) -> Bool
 pub fn Doc::clear_history(Self) -> Unit
+pub fn Doc::compact(Self) -> Bool
 pub fn Doc::delete(Self, Int32, Int32) -> Array[Op]
+pub fn Doc::epoch(Self) -> Int32
 pub fn Doc::fingerprint(Self) -> String
 pub fn Doc::flush_pending(Self) -> Int32
 pub fn Doc::has_op(Self, Op) -> Bool
@@ -73,6 +79,7 @@ pub fn Doc::meta_restore(Self, String, String) -> Unit
 pub fn Doc::meta_same_as(Self, Self) -> Bool
 pub fn Doc::missing_ops(Self, Self) -> Array[Op]
 pub fn Doc::new(Int32) -> Self
+pub fn Doc::note_vector(Self, Array[(Int32, Int32)]) -> Unit
 pub fn Doc::ops(Self) -> Array[Op]
 pub fn Doc::ops_since(Self, Array[(Int32, Int32)]) -> Array[Op]
 pub fn Doc::order(Self) -> Array[String]
@@ -81,6 +88,7 @@ pub fn Doc::redo(Self) -> Array[Op]
 pub fn Doc::redo_depth(Self) -> Int32
 pub fn Doc::replica(Self) -> Int32
 pub fn Doc::set_meta(Self, String, String) -> Op
+pub fn Doc::slab_size(Self) -> Int32
 pub fn Doc::state_vector(Self) -> Array[(Int32, Int32)]
 pub fn Doc::text(Self) -> String
 pub fn Doc::tombstones(Self) -> Int32

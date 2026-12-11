@@ -42,7 +42,7 @@ MoonWeave 走 local-first 路线：**每次按键就是一条不可变的操作�
 | 快照与分享 | 整个文档可编码成 hex 字符串，复制粘贴即可分享，`absorb` 校验后还原 |
 | 无 panic 解码 | 随机字节、按位翻转、逐前缀截断三种模糊测试下解码器只会返回错误 |
 | 跨标签页实时协作 | 浏览器 Demo 用 BroadcastChannel + localStorage 在真实标签页之间传帧，合并仍在 MoonBit 里 |
-| 属性模糊测试 | 4 副本随机编辑/删除/撤销/快照/部分投递，24 组投递顺序验证顺序无关性；`minimize` 能把失败缩到最短前缀 |
+"| 墓碑回收 | `Session::compact()` 在全体副本收敛后把历史折叠成一个 base：墓碑归零、快照变小，压缩过的副本仍能和没压缩过的副本互相同步 |`n| 属性模糊测试 | 4 副本随机编辑/删除/撤销/快照/部分投递，24 组投递顺序验证顺序无关性；`minimize` 能把失败缩到最短前缀 |
 | 多平台 | 纯 MoonBit，wasm / js / native 目标均可跑，无平台相关代码 |
 
 ## 快速开始
@@ -56,7 +56,8 @@ moon run cmd/main -- wire    # 线格式体积与往返校验
 moon run cmd/main -- chaos   # 50 个随机分区种子的收敛压测
 moon run cmd/main -- fuzz    # 属性模糊测试：200 组种子 + 乱序重放
 moon run cmd/main -- minimize 2  # 把某个种子的顺序依赖缩到最短前缀
-moon run cmd/main -- bench   # 热路径基准
+moon run cmd/main -- bench   # 热路径基准 + 压缩前后的体积对比
+moon run cmd/main -- compact # 墓碑回收：折叠历史前后的字节数
 moon run examples            # 三个十行用法：断网合并 / 快照往返 / 五人房间
 ```
 
@@ -204,7 +205,7 @@ graph TD
 
 | 包 | 职责 | 主要 API |
 | --- | --- | --- |
-| `crdt` | 复制文档本体：生成操作、集成远端操作、墓碑、元数据、状态向量 | `Doc::new` `insert` `insert_char` `type_text` `delete` `apply_op` `apply_batch` `ops_since` `state_vector` `fingerprint` `pending` `check_invariants` `order` |
+| `crdt` | 复制文档本体：生成操作、集成远端操作、墓碑、元数据、状态向量 | `Doc::new` `insert` `insert_char` `type_text` `delete` `apply_op` `apply_batch` `ops_since` `state_vector` `fingerprint` `pending` `check_invariants` `order` `compact` `epoch` `base_vector` |
 | `codec` | 二进制线格式：变长整数、字符、字符串、帧、hex | `encode_delta` `encode_snapshot` `decode` `decode_lenient` `to_hex` `from_hex` `Reader` |
 | `session` | 命名房间、随机同步、统计与报告 | `Session::new` `join` `type_text` `sync` `sync_all` `report` `converged` |
 | `moonweave` | 一次性导入的门面 | `pull` `sync_pair` `sync_all` `share` `absorb` `room` |
@@ -284,6 +285,7 @@ CI 里跑 `diff`：**文档与编码器一漂移，构建就红**。写这个工
 | 编码 1000 字符增量 | ≈60 µs | ≈17 M 字符/秒 |
 | 解码 1000 字符增量 | ≈50 µs | ≈20 M 字符/秒 |
 | 合并两个 500 字符副本 | ≈0.25 ms | ≈4 k 次合并/秒 |
+| 压缩 4000 字符（1500 个墓碑） | ≈0.8 ms | ≈5.2 M 字符/秒 |
 
 （同一台机器多次测量会有 ±10% 抖动，所以这里写量级；精确数字跑一遍 `bench` 就有，表格随代码一起变。）
 
@@ -318,7 +320,7 @@ moon test          # 81 个测试全绿
 crdt/      Doc / Item / Op / 集成与待定队列 / 撤销 / 顺序无关性与回归测试
 codec/     varint / 编码 / 解码 / hex / 模糊测试
 session/   房间、同步调度、统计报告、增量补齐（missing_ops）
-cmd/main/  demo · wire · chaos · bench · fuzz · minimize · trace · collab · persist
+cmd/main/  demo · wire · chaos · bench · fuzz · minimize · trace · collab · persist · compact
 web/       浏览器 demo：双窗格断网演示、快照导入导出、跨标签页实时协作、中继
 docs/      算法 / 线格式 / 测试方法 / 设计取舍 / 评审摘要
 ```
@@ -332,7 +334,7 @@ docs/      算法 / 线格式 / 测试方法 / 设计取舍 / 评审摘要
 - [x] 线格式冻结：金样字节测试 + 版本兼容承诺
 - [ ] 富文本属性（加粗/链接）挂在条目上，复用同一套锚点
 - [ ] WASM 宿主（`wasm-gc` 产物直接供宿主调用，而不是编一路 JS）
-- [ ] 墓碑回收：所有副本确认某版本后回收无人引用的墓碑（见 DESIGN.md 2.8）
+- [x] 墓碑回收：全体副本状态向量一致时折叠历史（`Session::compact`，见 DESIGN.md 2.9）
 - [ ] 与 Yjs / Automerge 的互操作编码（只读导入）
 
 ## 参考与致谢

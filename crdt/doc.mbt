@@ -49,6 +49,13 @@ pub struct Doc {
   /// `false` while the undo machinery itself is generating operations, so an
   /// undo does not record the inverse of its own inverse.
   mut recording : Bool
+  /// High-water mark of the last compaction, per client. Operations at or below
+  /// it are already folded into the slab, so a duplicate copy is rejected from
+  /// this map instead of from the (now empty) `seen` set. See `compact.mbt`.
+  base : Map[Int32, Int32]
+  /// How many times this replica has folded its history away. Zero for a
+  /// document that still carries its full edit log.
+  mut epoch : Int32
 }
 
 ///|
@@ -71,6 +78,8 @@ pub fn Doc::new(client : Int32) -> Doc {
     undo_stack: [],
     redo_stack: [],
     recording: true,
+    base: Map([]),
+    epoch: 0,
   }
 }
 
@@ -376,8 +385,18 @@ pub fn Doc::apply_batch(self : Doc, ops : Array[Op]) -> Int32 {
 /// way.
 pub fn Doc::has_op(self : Doc, op : Op) -> Bool {
   match op {
-    Ins(ins) => self.seen.contains(ins.id)
-    Del(del) => self.seen.contains(del.by)
+    Ins(ins) =>
+      if self.folded(ins.id) {
+        true
+      } else {
+        self.seen.contains(ins.id)
+      }
+    Del(del) =>
+      if self.folded(del.by) {
+        true
+      } else {
+        self.seen.contains(del.by)
+      }
     Meta(entry) =>
       match self.meta.get(entry.key) {
         Some(have) =>
@@ -396,7 +415,7 @@ pub fn Doc::has_op(self : Doc, op : Op) -> Bool {
 /// instead of becoming permanent divergence.
 pub fn Doc::missing_ops(self : Doc, target : Doc) -> Array[Op] {
   let out : Array[Op] = []
-  for op in self.log {
+  for op in self.ops() {
     if !target.has_op(op) {
       out.push(op)
     }
@@ -473,6 +492,9 @@ fn Doc::anchors_ready(self : Doc, ins : InsertOp) -> Bool {
 /// identifiers it is total, antisymmetric and transitive — so every replica
 /// derives the same order without a coordinator.
 fn Doc::integrate_ins(self : Doc, ins : InsertOp) -> Bool {
+  if self.folded(ins.id) {
+    return true
+  }
   if self.seen.contains(ins.id) {
     return true
   }
@@ -554,7 +576,12 @@ fn Doc::integrate_ins(self : Doc, ins : InsertOp) -> Bool {
   self.index[ins.id] = idx
   self.seen[ins.id] = ()
   self.bump(ins.id.client, ins.id.seq)
-  self.log.push(Op::Ins(ins))
+  // Client `0` is the reserved id of a compacted base: those items are rebuilt
+  // from the slab, so logging them again would duplicate the document in every
+  // snapshot a replica writes.
+  if ins.id.client != base_client {
+    self.log.push(Op::Ins(ins))
+  }
   self.visible = self.visible + 1
   true
 }
@@ -580,6 +607,9 @@ fn Doc::origin_before(
 ///|
 /// Internal: apply a deletion. Returns `true` if the tombstone is in place.
 fn Doc::integrate_del(self : Doc, del : DeleteOp) -> Bool {
+  if self.folded(del.by) {
+    return true
+  }
   if self.seen.contains(del.by) {
     return true
   }
@@ -659,8 +689,25 @@ fn count_chars(s : String) -> Int32 {
 /// before sending a delta — `state_vector` → `ops_since` is a full anti-entropy
 /// round in two small messages.
 pub fn Doc::state_vector(self : Doc) -> Array[(Int32, Int32)] {
-  let out : Array[(Int32, Int32)] = []
+  // The base counts as known: a folded operation is, by definition, already in
+  // the slab. Reporting only the live clocks here would make a compacted replica
+  // and one that adopted its base look different to ingerprint and to
+  // ops_since, while their text was identical.
+  let merged : Map[Int32, Int32] = Map([])
   for client, seq in self.clocks {
+    merged[client] = seq
+  }
+  for client, seq in self.base {
+    let known = match merged.get(client) {
+      Some(have) => have
+      None => -1
+    }
+    if seq > known {
+      merged[client] = seq
+    }
+  }
+  let out : Array[(Int32, Int32)] = []
+  for client, seq in merged {
     out.push((client, seq))
   }
   out.sort_by(fn(a, b) { a.0 - b.0 })
@@ -672,6 +719,9 @@ pub fn Doc::state_vector(self : Doc) -> Array[(Int32, Int32)] {
 /// also the canonical serialisation form: replaying it rebuilds the document.
 pub fn Doc::ops(self : Doc) -> Array[Op] {
   let out : Array[Op] = []
+  for op in self.base_ops() {
+    out.push(op)
+  }
   for op in self.log {
     out.push(op)
   }
@@ -684,7 +734,7 @@ pub fn Doc::ops(self : Doc) -> Array[Op] {
 /// filtered by sequence number.
 pub fn Doc::ops_since(self : Doc, sv : Array[(Int32, Int32)]) -> Array[Op] {
   let out : Array[Op] = []
-  for op in self.log {
+  for op in self.ops() {
     let keep = match op {
       Ins(ins) => ins.id.seq > sv_floor(sv, ins.id.client)
       Del(del) => del.by.seq > sv_floor(sv, del.by.client)

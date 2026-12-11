@@ -94,6 +94,17 @@ fn client_index(clients : Array[Int32], client : Int32) -> Int32 {
 /// Every replica id referenced by `ops`, ascending - the frame client table,
 /// so that each occurrence on the wire costs a small index instead of a number.
 pub fn collect_clients(ops : Array[@crdt.Op]) -> Array[Int32] {
+  collect_clients_with(ops, [])
+}
+
+///|
+/// Every replica id referenced by `ops` *or* named in `extra` (the frame's state
+/// vector), ascending. The state vector is written as indices into this table,
+/// so a client that only appears in the vector still needs a slot.
+pub fn collect_clients_with(
+  ops : Array[@crdt.Op],
+  extra : Array[(Int32, Int32)],
+) -> Array[Int32] {
   let seen : Map[Int32, Unit] = Map([])
   let out : Array[Int32] = []
   let note = fn(id : @crdt.OpId) {
@@ -144,6 +155,12 @@ pub fn collect_clients(ops : Array[@crdt.Op]) -> Array[Int32] {
           out.push(entry.client)
         }
       None => ()
+    }
+  }
+  for pair in extra {
+    if !seen.contains(pair.0) {
+      seen[pair.0] = ()
+      out.push(pair.0)
     }
   }
   out.sort_by(fn(a, b) { a - b })
@@ -227,7 +244,11 @@ pub fn encode_frame(
       Snapshot => KIND_SNAPSHOT
     }).to_byte(),
   )
-  let clients = collect_clients(ops)
+  // The state vector is written as client *indices*, so every client it names
+  // has to be in the table even if no operation in this frame mentions it. A
+  // compiled document is exactly that case: its base folded away the operations
+  // of clients that the state vector still has to report.
+  let clients = collect_clients_with(ops, sv)
   push_uvarint(out, clients.length())
   for client in clients {
     push_uvarint(out, client)
@@ -393,7 +414,24 @@ pub fn encode_delta(ops : Array[@crdt.Op]) -> Array[Byte] {
 /// it has integrated. Because the operation log *is* the document, a snapshot is
 /// self-contained and needs no schema versioning beyond the frame version.
 pub fn encode_snapshot(doc : @crdt.Doc) -> Array[Byte] {
-  encode_frame(doc.ops(), Snapshot, doc.state_vector())
+  // Metadata lives in its own map, not in the operation log, so it has to be
+  // appended explicitly - a snapshot that forgot it would reopen a document with
+  // the right text and the wrong cursors.
+  let with_meta = doc.ops()
+  let logged : Map[String, Unit] = Map([])
+  for op in with_meta {
+    match op.as_meta() {
+      Some(entry) => logged[entry.key] = ()
+      None => ()
+    }
+  }
+  for op in doc.meta_ops() {
+    match op.as_meta() {
+      Some(meta) => if !logged.contains(meta.key) { with_meta.push(op) }
+      None => ()
+    }
+  }
+  encode_frame(with_meta, Snapshot, doc.state_vector())
 }
 
 ///|

@@ -2,6 +2,7 @@
 package "HanserWeek/moonweave/cmd/main"
 
 // Values
+pub fn compact() -> Unit
 
 // Errors
 

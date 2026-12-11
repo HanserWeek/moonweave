@@ -72,6 +72,19 @@ doc.meta("cursor")                       // String?
 doc.meta_keys()
 ```
 
+墓碑回收（0.7.0）：
+
+```moonbit
+doc.compact()          // true = 折叠成功；待定队列非空时拒绝
+doc.epoch()            // 折叠代次：0 表示"从没压缩过"
+doc.base_vector()      // 折叠时全体副本的状态向量，用于判断谁落下了
+doc.slab_size()        // 条目数（可见 + 墓碑），压缩后应等于 len()
+```
+
+压缩把可见文本重建成一串新 id 的 base，清空墓碑与操作日志。base 是普通 `INSERT`，
+所以压缩过的副本和没压缩过的副本能互相同步。**在多副本场景请走 `Session::compact()`**：
+它会先确认所有副本状态向量一致，再一起压缩（见第 3 节）。
+
 存在性检查与历史：
 
 ```moonbit
@@ -113,13 +126,17 @@ s.join("bob", 102)
 
 s.type_text("alice", 0, "hi")             // 替某人在某位置打字
 s.set_cursor("alice", 2)                  // presence：光标位置，走 LWW 元数据
-s.sync_all()                              // 全房间互相同步，返回帧数与字节数
+s.sync_all()                              // 全房间互相同步，返回同步轮数
 s.converged()                             // 所有副本的指纹是否一致
 
 s.report()                                // 人类可读的合并报告（demo 打印的就是它）
 let bytes = s.save("bob")               // 该副本的快照字节：@codec.to_hex 之后就是可分享的 hex
 let n = s.load("bob", bytes)            // 冷启动：把快照灌回一个空副本
-```
+
+s.compact()                               // 全员一致才折叠历史，返回被压缩的副本数（0 = 拒绝）
+s.presence()                              // 谁在，光标在哪（按副本号排序）
+s.aware_frame()                           // presence 的字节包，和文档帧走同一条通道
+s.prune_presence()                        // 清掉心跳过期的副本，返回清掉几个`
 
 `Session` 是"能直接跑"的那一层：它持有多份 `Doc`、负责投递顺序、统计流量。
 生产环境里你会替换掉它的网络部分，保留 `Doc` + `codec`。

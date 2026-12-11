@@ -113,6 +113,45 @@ fn fuzz_seed(seed : Int32, steps : Int32) -> (Bool, String, Int32) {
       return (false, "seed \{seed}: \{name} violates a structural invariant", 0)
     }
   }
+  // Compaction phase: fold the history at the common state vector and keep
+  // editing. A rewrite must not lose visible text, resurrect deleted text, or
+  // stop the replicas from merging afterwards.
+  let compacted = s.compact()
+  if compacted != names.length() {
+    return (
+      false,
+      "seed \{seed}: compaction refused although the replicas agreed",
+      0,
+    )
+  }
+  let folded = s.peer(names[0]).text()
+  for name in names {
+    let d = s.peer(name)
+    if d.text() != folded {
+      return (false, "seed \{seed}: compaction changed the text of \{name}", 0)
+    }
+    if d.tombstones() != 0 {
+      return (
+        false,
+        "seed \{seed}: \{name} kept \{d.tombstones()} tombstones after compaction",
+        0,
+      )
+    }
+  }
+  let after_who = names[rng.below(4)]
+  s.type_text(after_who, 0, "Z")
+  ignore(s.sync_all())
+  let want_after = s.peer(names[0]).fingerprint()
+  for name in names {
+    let d = s.peer(name)
+    if d.fingerprint() != want_after || d.pending() != 0 {
+      return (
+        false,
+        "seed \{seed}: replicas diverged after compaction (\{name} \{d.fingerprint()})",
+        0,
+      )
+    }
+  }
   (true, "seed \{seed} ok", undo_live)
 }
 
@@ -134,6 +173,6 @@ fn fuzz(count : Int32) -> Unit {
     "properties held: \{passed}/\{count} seeds · 120 steps each · \{undo_rounds} undo rounds shipped",
   )
   println(
-    "what was checked: convergence, invariants, pending drain, snapshot round-trip",
+    "what was checked: convergence, invariants, pending drain, snapshot round-trip, compaction",
   )
 }

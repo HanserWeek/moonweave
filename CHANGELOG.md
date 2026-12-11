@@ -3,6 +3,23 @@
 本项目遵循语义化版本。每次发布都要求：`moon check --deny-warn` 无警告、`moon test` 全绿、
 `moon fmt` 无差异、`chaos` 全部分区种子收敛、`fuzz 200` 全部种子成立。
 
+## 0.7.0 — 2026-12-11
+
+**墓碑回收（`Session::compact`）**，补掉 DESIGN.md 里那条"墓碑只增不减"的已知局限。
+
+- `Doc::compact()`：按当前顺序把可见文本重建成 base（client `2147483647`），清空墓碑
+  与操作日志，`base` 记录折叠前的状态向量，`epoch` 加一。待定队列非空时拒绝。
+- base 是普通 `INSERT`：`Doc::base_ops()` 让快照带上它，`Doc::folded()` 挡住重放的旧
+  操作，所以压缩过的副本和没压缩过的副本可以互相同步。
+- `Session::compact()`：只有全体副本状态向量一致时才压缩，否则返回 0 —— 在旧 base 上
+  打字会永远停在 `pending`（明确失败而非静默分叉）。
+- `codec`：客户端表改为 `collect_clients_with(ops, sv)`，把状态向量里的 client 也编进
+  表，否则压缩后的 SV 会指向 -1 并抛 `BadClient`。
+- CLI `compact`：压缩前后的墓碑/体积/继续编辑的收敛情况；`bench` 增加压缩耗时与体积；
+  `fuzz` 在每组种子末尾压缩一次再继续编辑（24/24 组仍收敛）。
+- 文档：`DESIGN.md` 2.9 + 已知局限改写、`WIRE.md` 第 8 节、`API.md` 新增条目。
+
+测试从 81 增至 94。
 ## 0.6.0
 
 ### 新增
