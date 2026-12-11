@@ -48,6 +48,8 @@
       #badge.bad { color: var(--bad); }
 
       .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin: 26px 0 18px; }
+      .relayrow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 14px; }
+      .relayrow input { flex: 1; min-width: 240px; margin: 0; }
       button {
         font: inherit; font-size: 13.5px; cursor: pointer;
         background: var(--panel-2); color: var(--ink);
@@ -151,6 +153,11 @@
           <button id="btnUndo">撤销</button>
           <button id="btnRedo">重做</button>
           <button class="ghost" id="btnTabClear">清空（并删本地存档）</button>
+        </div>
+        <div class="relayrow">
+          <input id="relayUrl" spellcheck="false" value="http://127.0.0.1:8787" placeholder="中继地址，例如 http://127.0.0.1:8787">
+          <button class="ghost" id="btnRelay">连接中继（跨设备）</button>
+          <span class="chip" id="relayStat">中继未连接 · 先跑 node web/relay.mjs</span>
         </div>
         <textarea id="tabText" spellcheck="false" placeholder="在这里打字；另开一个标签页，两边会互相合并，光标位置也会互相显示。"></textarea>
         <div id="peerList"></div>

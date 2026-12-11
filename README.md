@@ -165,6 +165,20 @@ full snapshot                      20022         1x
 - 光标位置走 LWW 元数据槽，对端光标以彩色标签实时显示；
 - 撤销/重做只作用于本标签页自己的编辑（每步一批），撤销的删除会把字符原地复活 —— 这条路径正是下面那个模糊测试逼出来的算法修复。
 
+### 跨设备协作：一个不解析协议的中继
+
+`BroadcastChannel` 只在同一个浏览器里通。要让两台机器协作，Demo 里还有一条**真正走网络**的路：卡片里填中继地址、点"连接中继"，两端就通过 SSE 互转帧。
+
+中继的实现只有 40 行 Node（`web/relay.mjs`），它**不认识这个协议**：`POST /frame` 收到什么就 SSE 广播给其他连接，不解析、不合并、不存状态。这正是"合并逻辑在客户端"最硬的一条证据 —— 一个只会转发的哑管道，也足以让两份副本收敛。
+
+```bash
+moon build --target js --release
+node web/relay.mjs                     # 默认 :8787，也服务 index.html 与 web.js
+# 两台机器各自打开 http://<中继主机>:8787/index.html，都点"连接中继"
+```
+
+不带浏览器也能验证这条链路：`node web/relay_smoke.mjs` 会起中继、连 SSE、POST 一帧黄金样例、断言原样收回（CI 里就在跑这一步）。
+
 ## 架构
 ```mermaid
 graph TD
@@ -285,7 +299,7 @@ crdt/      Doc / Item / Op / 集成与待定队列 / 撤销 / 顺序无关性与
 codec/     varint / 编码 / 解码 / hex / 模糊测试
 session/   房间、同步调度、统计报告、增量补齐（missing_ops）
 cmd/main/  demo · wire · chaos · bench · fuzz · minimize · trace · collab · persist
-web/       浏览器 demo：双窗格断网演示、快照导入导出、跨标签页实时协作
+web/       浏览器 demo：双窗格断网演示、快照导入导出、跨标签页实时协作、中继
 docs/      算法 / 线格式 / 测试方法 / 设计取舍 / 评审摘要
 ```
 
@@ -294,6 +308,8 @@ docs/      算法 / 线格式 / 测试方法 / 设计取舍 / 评审摘要
 - [x] 浏览器端 demo：MoonBit 编译到 JS + 双窗格实时同步
 - [x] 跨标签页协作：BroadcastChannel 传输 + localStorage 离线存档
 - [x] 属性模糊测试与失败最小化工具
+- [x] 跨设备协作：40 行哑中继（SSE + POST），带无浏览器的冒烟测试
+- [x] 线格式冻结：金样字节测试 + 版本兼容承诺
 - [ ] 富文本属性（加粗/链接）挂在条目上，复用同一套锚点
 - [ ] WASM 宿主（`wasm-gc` 产物直接供宿主调用，而不是编一路 JS）
 - [ ] 墓碑回收：所有副本确认某版本后回收无人引用的墓碑（见 DESIGN.md 2.8）

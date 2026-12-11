@@ -36,6 +36,9 @@ jobs:
           cp web/index.html _site/index.html
           cp _build/js/release/build/web/web.js _site/web.js
 
+      - name: relay smoke (same frames, no browser)
+        run: node web/relay_smoke.mjs
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

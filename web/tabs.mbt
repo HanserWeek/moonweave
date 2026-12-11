@@ -42,6 +42,16 @@ extern "js" fn t_every(ms : Int32, cb : () -> Unit) -> Unit = "(ms, cb) => { set
 extern "js" fn t_disabled(id : String, off : Bool) -> Unit = "(id, off) => { const el = document.getElementById(id); if (el) { el.disabled = off; el.style.opacity = off ? 0.45 : 1; } }"
 
 ///|
+extern "js" fn t_relay_connect(
+  url : String,
+  on_frame : (String) -> Unit,
+  on_status : (String) -> Unit,
+) -> Unit = "(url, onFrame, onStatus) => { try { if (window.__mw_es) window.__mw_es.close(); const es = new EventSource(url.replace(/\/+$/, '') + '/stream'); window.__mw_es = es; es.onopen = () => onStatus('中继已连接'); es.onerror = () => onStatus('中继断开，正在重连…'); es.onmessage = (e) => { if (e.data) onFrame(e.data); }; } catch (err) { onStatus('中继连接失败：' + err); } }"
+
+///|
+extern "js" fn t_relay_post(url : String, hex : String) -> Unit = "(url, hex) => { fetch(String(url).replace(/\/+$/, '') + '/frame', { method: 'POST', body: hex }).catch(() => {}); }"
+
+///|
 /// One tab's replica plus its view of everybody else in the room.
 struct Tab {
   session : @session.Session
@@ -53,6 +63,9 @@ struct Tab {
   /// Wall-clock milliseconds of the last frame from each peer, so a tab that was
   /// closed stops showing up instead of lingering in the presence list forever.
   seen : Map[Int32, Double]
+  /// Relay URL when this tab is also talking to a `web/relay.mjs` instance, so
+  /// a second machine joins the same room. Empty means "BroadcastChannel only".
+  mut relay : String
 }
 
 ///|
@@ -64,7 +77,16 @@ fn Tab::new() -> Tab {
   let session = @session.Session::new("browser")
   let me = "tab-" + client.to_string()
   session.join(me, client)
-  { session, me, last: "", frames: 0, bytes: 0, inbound: 0, seen: Map([]), }
+  {
+    session,
+    me,
+    last: "",
+    frames: 0,
+    bytes: 0,
+    inbound: 0,
+    seen: Map([]),
+    relay: "",
+  }
 }
 
 ///|
@@ -108,7 +130,11 @@ fn Tab::publish(self : Tab, ops : Array[@crdt.Op]) -> Unit {
   let wire = @codec.encode_delta(ops)
   self.frames = self.frames + 1
   self.bytes = self.bytes + wire.length()
-  t_bc_post(@codec.to_hex(wire))
+  let hex = @codec.to_hex(wire)
+  t_bc_post(hex)
+  if self.relay != "" {
+    t_relay_post(self.relay, hex)
+  }
   self.save_local()
 }
 
@@ -117,7 +143,11 @@ fn Tab::publish(self : Tab, ops : Array[@crdt.Op]) -> Unit {
 fn Tab::publish_presence(self : Tab) -> Unit {
   self.session.set_cursor(self.me, t_caret("tabText"))
   let wire = self.session.aware_frame()
-  t_bc_post(@codec.to_hex(wire))
+  let hex = @codec.to_hex(wire)
+  t_bc_post(hex)
+  if self.relay != "" {
+    t_relay_post(self.relay, hex)
+  }
 }
 
 ///|
@@ -315,6 +345,21 @@ fn tabs_setup() -> Unit {
   js_on_click("btnUndo", fn() { tab.undo() })
   js_on_click("btnRedo", fn() { tab.redo() })
   js_on_click("btnTabClear", fn() { tab.clear() })
+  js_on_click("btnRelay", fn() {
+    let url = js_value("relayUrl")
+    if url == "" {
+      js_set_text("relayStat", "先填一个中继地址")
+      return
+    }
+    tab.relay = url
+    t_relay_connect(url, fn(hex) { tab.receive(hex) }, fn(state) {
+      js_set_text("relayStat", state)
+    })
+    // A fresh peer may have missed everything: send our presence, and let the
+    // next sync frame carry the ops it does not have.
+    tab.publish_presence()
+    tab.render()
+  })
   // announce ourselves so an already-open tab learns the name and colour
   tab.publish_presence()
   tab.render()
