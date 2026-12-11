@@ -12,6 +12,8 @@
 
 **[▶ 在线试一试](https://hanserweek.github.io/moonweave/)** —— 浏览器里两个副本并排，点"断开网络"各写一段，再"恢复连接"看它们合并。页面里跑的合并逻辑是 MoonBit 编译成 JavaScript 的同一份代码。
 
+**[⚡ 三分钟评审摘要](docs/REVIEW.md)** —— 只看一页：解决什么问题、凭什么可信、怎么在 30 秒内自己验一遍。
+
 ![浏览器演示](docs/demo.jpg)
 
 ---
@@ -130,6 +132,27 @@ a naive fixed record of 17 bytes per op would need 2516 bytes
 
 148 个字符的段落压成 163 字节；若按"每条操作固定 17 字节"的朴素写法需要 2516 字节，**省掉 93%**。
 
+`moon run cmd/main -- bench` 最后两块把"省"量化成可核对的对照表（同一批操作，同一台机器）：
+
+```text
+encoding the same 1000 operations (bytes)
+
+encoding                           bytes   ratio
+binary delta (this library)         1015     1.0x
+naive JSON of the ops              52778      52x
+binary snapshot of the doc          1019     1.0x
+naive JSON snapshot                53796      53x
+
+what one sync frame costs on a 20,000 character document
+
+frame                              bytes   vs snapshot
+full snapshot                      20022         1x
+1 keystroke delta                     21     953.4x
+200 op burst delta                   223      89.8x
+```
+
+两万字的文档里敲一个字，上线只有 **21 字节**（整份快照 20,022 字节）—— 这就是"增量同步"在一帧里的真实价格。
+
 ## 多标签页实时协作
 
 在线 Demo 里还有第三张卡片：**不是两个窗格模拟，而是真的两个浏览器标签页**。每个标签页是一个独立副本，用 `BroadcastChannel` 传帧、`localStorage` 做离线存档，两条连接上流动的帧就是本库的二进制格式，合并逻辑仍然是 MoonBit 编译出来的那份代码。
@@ -222,11 +245,13 @@ op = TAG_INSERT | TAG_DELETE | TAG_META | TAG_RUN | TAG_DELRUN  + 载荷
 
 | 基准 | 均值 | 吞吐 |
 | --- | --- | --- |
-| 本地输入 1000 字符 | 773 µs | 1.3 M 字符/秒 |
-| 集成 1000 条远端操作 | 172 µs | 5.8 M 操作/秒 |
-| 编码 1000 字符增量 | 64 µs | 15.6 M 字符/秒 |
-| 解码 1000 字符增量 | 52 µs | 19.3 M 字符/秒 |
-| 合并两个 500 字符副本 | 230 µs | 4.3 k 次合并/秒 |
+| 本地输入 1000 字符 | ≈0.8 ms | ≈1.3 M 字符/秒 |
+| 集成 1000 条远端操作 | ≈0.2 ms | ≈5 M 操作/秒 |
+| 编码 1000 字符增量 | ≈60 µs | ≈17 M 字符/秒 |
+| 解码 1000 字符增量 | ≈50 µs | ≈20 M 字符/秒 |
+| 合并两个 500 字符副本 | ≈0.25 ms | ≈4 k 次合并/秒 |
+
+（同一台机器多次测量会有 ±10% 抖动，所以这里写量级；精确数字跑一遍 `bench` 就有，表格随代码一起变。）
 
 实现在两处做了针对性优化：可见长度缓存（`Doc::len` O(1) 而不是每次全表遍历），以及**尾部追加快路径**（打字是最常见操作，`pos == len` 时直接取链表尾为锚点，跳过定位扫描）。这两项让 1000 字符连续输入的耗时从 7.2 ms 降到 0.77 ms。
 
@@ -243,14 +268,15 @@ moon test          # 76 个测试全绿
 | 随机 | 三副本 40 组随机会话（含机会式部分同步）始终收敛 |
 | 乱序重放 | 60 组随机历史 × 16 次随机投递顺序，全部得到同一份文本（`crdt/order_test.mbt`） |
 | 属性模糊 | 4 副本 × 120 步随机编辑/撤销/快照/部分投递 × 200 组种子，每组再验 24 种投递顺序（`cmd/main/fuzz.mbt`） |
-| 回归 | 模糊测试抓到的两个顺序依赖缺陷，各自压成 5 行可读用例（`crdt/regress_test.mbt`） |
+| 回归 | 模糊测试抓到的三个顺序依赖缺陷，各自压成 5 行可读用例（`crdt/regress_test.mbt`） |
 | 编解码 | 空帧、全类型帧、快照往返、逐字节损坏、随机字节、逐前缀截断 —— 只允许返回错误 |
 | 线格式 | 148 字符段落往返后文本与指纹一致 |
 | 端到端 | 门面 `sync_pair` / `share`+`absorb` / `room`，以及 `chaos` 50 个分区种子 |
 
 失败即抛弃：任何一条不收敛，`moon test` 与 CI 直接红。
 
-模糊测试工具链的用法、两个缺陷的来龙去脉见 [docs/TESTING.md](docs/TESTING.md)。
+模糊测试工具链的用法、三个缺陷的来龙去脉见 [docs/TESTING.md](docs/TESTING.md)；
+每个取舍"为什么不是另一种做法"（含被否决的 OT、LWW、邻居锚点、状态向量）见 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 目录结构
 
@@ -260,7 +286,7 @@ codec/     varint / 编码 / 解码 / hex / 模糊测试
 session/   房间、同步调度、统计报告、增量补齐（missing_ops）
 cmd/main/  demo · wire · chaos · bench · fuzz · minimize · trace · collab · persist
 web/       浏览器 demo：双窗格断网演示、快照导入导出、跨标签页实时协作
-docs/      算法 / 线格式 / 测试方法深入说明
+docs/      算法 / 线格式 / 测试方法 / 设计取舍 / 评审摘要
 ```
 
 ## 路线图
@@ -270,6 +296,7 @@ docs/      算法 / 线格式 / 测试方法深入说明
 - [x] 属性模糊测试与失败最小化工具
 - [ ] 富文本属性（加粗/链接）挂在条目上，复用同一套锚点
 - [ ] WASM 宿主（`wasm-gc` 产物直接供宿主调用，而不是编一路 JS）
+- [ ] 墓碑回收：所有副本确认某版本后回收无人引用的墓碑（见 DESIGN.md 2.8）
 - [ ] 与 Yjs / Automerge 的互操作编码（只读导入）
 
 ## 参考与致谢

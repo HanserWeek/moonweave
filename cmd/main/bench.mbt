@@ -141,6 +141,112 @@ fn bench() -> Unit {
   }
   println("")
   println("wire size for the 1000 character paragraph: \{wire.length()} bytes")
+  println("")
+  bench_wire_baselines(typed_ops, wire, typed)
+  bench_incremental()
+}
+
+///|
+/// What the same operations would cost as JSON, which is what a browser client
+/// sends when nobody thought about the wire format. Printed next to the binary
+/// encoding so the ratio is checkable instead of claimed.
+fn bench_wire_baselines(
+  ops : Array[@crdt.Op],
+  wire : Array[Byte],
+  doc : @crdt.Doc,
+) -> Unit {
+  let json_ops = naive_json_ops(ops)
+  let snapshot = @codec.encode_snapshot(doc)
+  let json_state = naive_json_state(doc)
+  println("encoding the same 1000 operations (bytes)")
+  println("")
+  println(pad_end("encoding", 30) + pad_start_s("bytes", 10) + "   ratio")
+  let base = wire.length().to_double()
+  for
+    row in [
+      ("binary delta (this library)", wire.length()),
+      ("naive JSON of the ops", json_ops.length()),
+      ("binary snapshot of the doc", snapshot.length()),
+      ("naive JSON snapshot", json_state.length()),
+    ] {
+    let (label, size) = row
+    let ratio = if label.has_prefix("binary") {
+      "1.0x"
+    } else {
+      "\{round1(size.to_double() / base)}x"
+    }
+    println(
+      pad_end(label, 30) +
+      pad_start_s(size.to_string(), 10) +
+      "   " +
+      pad_start_s(ratio, 6),
+    )
+  }
+}
+
+///|
+/// A compact but honest JSON rendering of the operations, the shape a JS client
+/// would post: `{"t":"i","id":[c,s],"l":[c,s],"r":[c,s],"ch":"x"}`.
+fn naive_json_ops(ops : Array[@crdt.Op]) -> String {
+  let out = StringBuilder()
+  out.write_string("[")
+  let mut first = true
+  for op in ops {
+    if !first {
+      out.write_string(",")
+    }
+    first = false
+    match op {
+      @crdt.Op::Ins(ins) =>
+        out.write_string(
+          "{\"t\":\"i\",\"id\":" +
+          json_opid(ins.id) +
+          ",\"l\":" +
+          json_opid_opt(ins.origin) +
+          ",\"r\":" +
+          json_opid_opt(ins.right_origin) +
+          ",\"ch\":\"" +
+          ins.ch.to_string() +
+          "\"}",
+        )
+      @crdt.Op::Del(del) =>
+        out.write_string(
+          "{\"t\":\"d\",\"id\":" +
+          json_opid(del.by) +
+          ",\"at\":" +
+          json_opid(del.target) +
+          "}",
+        )
+      @crdt.Op::Meta(meta) =>
+        out.write_string(
+          "{\"t\":\"m\",\"k\":\"" +
+          meta.key +
+          "\",\"v\":\"" +
+          meta.value +
+          "\"}",
+        )
+    }
+  }
+  out.write_string("]")
+  out.to_string()
+}
+
+///|
+fn json_opid(id : @crdt.OpId) -> String {
+  "[" + id.client.to_string() + "," + id.seq.to_string() + "]"
+}
+
+///|
+fn json_opid_opt(id : @crdt.OpId?) -> String {
+  match id {
+    Some(v) => json_opid(v)
+    None => "null"
+  }
+}
+
+///|
+fn naive_json_state(doc : @crdt.Doc) -> String {
+  "{\"text\":\"" + doc.text() + "\",\"ops\":" + naive_json_ops(doc.ops()) + "}"
 }
 
 ///|
