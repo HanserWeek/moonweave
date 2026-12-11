@@ -62,8 +62,8 @@ jobs:
       - name: cross-implementation wire check
         shell: bash
         run: |
-          moon run cmd/main -- frames > frames.hex
-          moon run cmd/main -- dump > moon.dump
+          moon run cmd/main -- frames 40 > frames.hex
+          moon run cmd/main -- dump 40 > moon.dump
           node tools/wire_peek.mjs frames.hex > js.dump
           diff -u moon.dump js.dump
           echo 'wire_peek: independent decoder agrees with the reference'

@@ -96,18 +96,63 @@ fn hex4(ch : Char) -> String {
 }
 
 ///|
-fn frames_command() -> Unit {
-  for data in scenario_frames() {
-    println(hex_of(data))
+fn frames_command(count : Int32) -> Unit {
+  for seed in 1..<=count {
+    for
+      data in (if count == 1 { scenario_frames() } else { seeded_frames(seed) }) {
+      println(hex_of(data))
+    }
   }
 }
 
 ///|
-fn dump_command() -> Unit {
-  for data in scenario_frames() {
-    let frame = @codec.decode(data) catch {
-      _ => abort("frames: the scenario does not round-trip")
+fn dump_command(count : Int32) -> Unit {
+  for seed in 1..<=count {
+    for
+      data in (if count == 1 { scenario_frames() } else { seeded_frames(seed) }) {
+      let frame = @codec.decode(data) catch {
+        _ => abort("frames: the scenario does not round-trip")
+      }
+      dump_frame(frame)
     }
-    dump_frame(frame)
   }
+}
+
+///|
+/// A randomised scenario for one seed: two replicas take turns editing and
+/// syncing, so frames contain cross-replica anchors, deletes of characters the
+/// other replica inserted, and runs that start mid-word. Encoders are easy to
+/// write and easy to get subtly wrong; a fixed example catches one mistake, a
+/// seed sweep catches most of them. `tools/wire_peek.mjs` decodes every frame.
+fn seeded_frames(seed : Int32) -> Array[Array[Byte]] {
+  let rng : @crdt.SplitMix = @crdt.SplitMix::new(seed)
+  let a : @crdt.Doc = @crdt.Doc::new(1)
+  let b : @crdt.Doc = @crdt.Doc::new(2)
+  let docs = [a, b]
+  let frames : Array[Array[Byte]] = []
+
+  // Replica 1 opens the document; the frame is the initial run.
+  frames.push(@codec.encode_delta(a.insert(0, "seed")))
+  ignore(b.apply_batch(a.ops_since(b.state_vector())))
+
+  for round in 0..<6 {
+    let which = rng.below(2)
+    let doc = docs[which]
+    if rng.below(4) == 0 && doc.len() > 0 {
+      let at = rng.below(doc.len())
+      frames.push(@codec.encode_delta(doc.delete(at, 1)))
+    } else {
+      let at = rng.below(doc.len() + 1)
+      let ch = (97 + round % 26).unsafe_to_char()
+      frames.push(@codec.encode_delta(doc.insert_char(at, ch)))
+    }
+    // Deliver to the other replica so later frames anchor across clients.
+    let other = docs[1 - which]
+    ignore(other.apply_batch(doc.ops_since(other.state_vector())))
+  }
+  // A snapshot closes the run: it must carry a state vector good enough to
+  // rebuild the whole document on a third replica.
+  frames.push(@codec.encode_snapshot(a))
+  ignore(b.apply_batch(a.ops_since(b.state_vector())))
+  frames
 }

@@ -262,8 +262,8 @@ op = TAG_INSERT | TAG_DELETE | TAG_META | TAG_RUN | TAG_DELRUN  + 载荷
 [`tools/wire_peek.mjs`](tools/wire_peek.mjs) —— 只读 `docs/WIRE.md` 写出来的 JavaScript 解码器（无生成代码、无移植、无抄来的辅助函数）。
 
 ```bash
-moon run cmd/main -- frames > frames.hex   # 一致性场景的 5 个真实帧
-moon run cmd/main -- dump   > moon.dump    # MoonBit 解码器恢复出的操作
+moon run cmd/main -- frames 40 > frames.hex  # 40 组种子 × 8 帧 = 320 个真实帧
+moon run cmd/main -- dump 40   > moon.dump   # MoonBit 解码器恢复出的 1160 行操作
 node tools/wire_peek.mjs frames.hex > js.dump
 diff -u moon.dump js.dump                  # 必须是空
 ```

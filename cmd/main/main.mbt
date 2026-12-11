@@ -26,8 +26,8 @@ fn usage() -> Unit {
     "  minimize  shortest order-diverging prefix of one fuzz seed      [seed]",
   )
   println("  trace   replay one seed of the convergence test            [seed]")
-  println("  frames  hex frames of the conformance scenario, one per line")
-  println("  dump    what a decoder recovers from those frames")
+  println("  frames  hex frames of the conformance scenario        [count]")
+  println("  dump    what a decoder recovers from those frames   [count]")
   println("  collab  presence cursors, a mergeable undo, and a peer leaving")
   println("  persist save a snapshot, edit elsewhere, reload and merge")
 }
@@ -207,9 +207,9 @@ fn main {
     }
     trace(if seed == 0 { 4 } else { seed })
   } else if command == "frames" {
-    frames_command()
+    frames_command(count_arg(args, 2))
   } else if command == "dump" {
-    dump_command()
+    dump_command(count_arg(args, 2))
   } else if command == "bench" {
     bench()
   } else if command == "chaos" {
@@ -242,5 +242,25 @@ fn main {
     fuzz(if count == 0 { 24 } else { count })
   } else {
     usage()
+  }
+}
+
+///|
+/// The optional integer argument after a command name, defaulting to 1.
+fn count_arg(args : Array[String], index : Int32) -> Int32 {
+  if args.length() <= index {
+    return 1
+  }
+  let mut value = 0
+  for ch in args[index] {
+    let digit = ch.to_int() - 48
+    if digit >= 0 && digit <= 9 {
+      value = value * 10 + digit
+    }
+  }
+  if value == 0 {
+    1
+  } else {
+    value
   }
 }
