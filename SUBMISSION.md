@@ -4,7 +4,7 @@
 
 - 仓库：https://github.com/HanserWeek/moonweave
 - 在线 Demo：https://hanserweek.github.io/moonweave/
-- 最新发行：v0.7.0 · Apache-2.0 · 94 个测试 · 三平台 CI 全绿（含 40 组种子的跨实现一致性 diff）
+- 最新发行：v0.7.1 · Apache-2.0 · 102 个测试 · 三平台 CI 全绿（含 40 组种子的跨实现一致性 diff）
 
 ---
 
@@ -88,7 +88,7 @@ MoonWeave 的算法（YATA）、线格式、CLI、Demo、测试全部为本仓�
 ## 8. 三十秒上手
 
 ```bash
-moon test                                   # 81 个测试
+moon test                                   # 102 个测试
 moon run cmd/main -- demo                   # 三个副本断网再重连
 moon run cmd/main -- chaos                  # 24 组分区种子收敛性
 moon run cmd/main -- bench                  # 上面所有数字
