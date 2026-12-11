@@ -1,0 +1,6 @@
+pkgtype(kind: "executable")
+
+import {
+  "HanserWeek/moonweave",
+  "HanserWeek/moonweave/crdt",
+}

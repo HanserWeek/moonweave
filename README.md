@@ -57,6 +57,7 @@ moon run cmd/main -- chaos   # 50 个随机分区种子的收敛压测
 moon run cmd/main -- fuzz    # 属性模糊测试：200 组种子 + 乱序重放
 moon run cmd/main -- minimize 2  # 把某个种子的顺序依赖缩到最短前缀
 moon run cmd/main -- bench   # 热路径基准
+moon run examples            # 三个十行用法：断网合并 / 快照往返 / 五人房间
 ```
 
 作为依赖使用（mooncakes）：
@@ -75,6 +76,8 @@ test "two replicas merge after being offline" {
   assert_true(alice.converged())
 }
 ```
+
+完整可运行的三个例子在 [`examples/main.mbt`](examples/main.mbt)（`moon run examples`），从"两个副本"到"五个副本一间房"各十行左右。
 
 ## 演示输出（真实抓取）`moon run cmd/main -- demo`：三个副本共同写完一段话，然后**全部断网**各自编辑，再重连。
 
