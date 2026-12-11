@@ -576,6 +576,13 @@ fn Doc::integrate_ins(self : Doc, ins : InsertOp) -> Bool {
   self.index[ins.id] = idx
   self.seen[ins.id] = ()
   self.bump(ins.id.client, ins.id.seq)
+  // A snapshot carries the identifiers it was written with, including this
+  // replica's own. Reopening your own snapshot must move the local counter past
+  // them: otherwise the next character is handed an id that already exists and is
+  // dropped as a duplicate -- the text silently stops growing.
+  if ins.id.client == self.client && ins.id.seq >= self.clock {
+    self.clock = ins.id.seq + 1
+  }
   // Client `0` is the reserved id of a compacted base: those items are rebuilt
   // from the slab, so logging them again would duplicate the document in every
   // snapshot a replica writes.

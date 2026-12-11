@@ -50,7 +50,7 @@ MoonWeave 走 local-first 路线：**每次按键就是一条不可变的操作�
 ```bash
 git clone https://github.com/HanserWeek/moonweave
 cd moonweave
-moon test                    # 81 个测试
+moon test                    # 108 个测试
 moon run cmd/main -- demo    # 三副本离线编辑 → 重连合并
 moon run cmd/main -- wire    # 线格式体积与往返校验
 moon run cmd/main -- chaos   # 50 个随机分区种子的收敛压测
@@ -59,6 +59,7 @@ moon run cmd/main -- minimize 2  # 把某个种子的顺序依赖缩到最短前
 moon run cmd/main -- bench   # 热路径基准 + 压缩前后的体积对比
 moon run cmd/main -- compact # 墓碑回收：折叠历史前后的字节数，以及折叠后有人重连
 moon run examples            # 三个十行用法：断网合并 / 快照往返 / 五人房间
+moon run examples/offline-notes -- new 101   # 一个能塞进 txt 的笔记（见 examples/offline-notes/README.md）
 ```
 
 作为依赖使用（mooncakes）：
@@ -294,7 +295,7 @@ CI 里跑 `diff`：**文档与编码器一漂移，构建就红**。写这个工
 ## 测试
 
 ```
-moon test          # 81 个测试全绿
+moon test          # 108 个测试全绿
 ```
 
 | 层次 | 覆盖内容 |
@@ -308,6 +309,8 @@ moon test          # 81 个测试全绿
 | 编解码 | 空帧、全类型帧、快照往返、逐字节损坏、随机字节、逐前缀截断 —— 只允许返回错误 |
 | 线格式 | 148 字符段落往返后文本与指纹一致；`golden_test.mbt` 用两条 hex 快照钉住 `version = 1` 的字节布局，改编码器不改版本号就变红 |
 | 端到端 | 门面 `sync_pair` / `share`+`absorb` / `room`，以及 `chaos` 50 个分区种子 |
+| 重开快照 | 重开自己的快照后继续打字、重开别人的快照、连续两次重载指纹一致（`cmd/main/snapshot_test.mbt`） |
+| 应用面 | `examples/offline-notes`：副本号、fork、合并收敛，以及"不 fork 就会丢"的反例 |
 
 失败即抛弃：任何一条不收敛，`moon test` 与 CI 直接红。
 
@@ -322,6 +325,7 @@ codec/     varint / 编码 / 解码 / hex / 模糊测试
 session/   房间、同步调度、统计报告、增量补齐（missing_ops）
 cmd/main/  demo · wire · chaos · bench · fuzz · minimize · trace · collab · persist · compact
 web/       浏览器 demo：双窗格断网演示、快照导入导出、跨标签页实时协作、中继
+examples/  十行用法（断网合并 / 快照往返 / 五人房间）与 offline-notes 单文件笔记
 docs/      算法 / 线格式 / 测试方法 / 设计取舍 / 评审摘要
 ```
 

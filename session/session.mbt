@@ -257,16 +257,8 @@ pub fn Session::sync(self : Session, from : String, to : String) -> Int32 {
   let target = self.peer(to)
   // Different fold counts mean different id spaces. Shipping a delta across that
   // boundary would either strand the laggard's operations in `pending` or paste the
-  // folded base on top of text it already has. Refuse, and let `sync_all` rebuild.
-  if source.epoch() != target.epoch() {
-    self.log.push(
-      "sync \{from} -> \{to}: refused, epochs \{source.epoch()}/\{target.epoch()} differ",
-    )
-    return 0
-  }
-  // Different fold counts mean different id spaces. Shipping a delta across that
-  // boundary would either strand the laggard's operations in `pending` or paste the
-  // folded base on top of text it already has. Refuse, and let `sync_all` rebuild.
+  // folded base on top of text it already has. Refuse, and let `Session::rejoin`
+  // rebuild the laggard from a snapshot.
   if source.epoch() != target.epoch() {
     self.log.push(
       "sync \{from} -> \{to}: refused, epochs \{source.epoch()}/\{target.epoch()} differ",

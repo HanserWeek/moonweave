@@ -1,0 +1,7 @@
+pkgtype(kind: "executable")
+
+import {
+  "HanserWeek/moonweave/crdt",
+  "HanserWeek/moonweave/codec",
+  "moonbitlang/core/env",
+}

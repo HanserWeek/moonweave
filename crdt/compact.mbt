@@ -216,6 +216,13 @@ pub fn Doc::note_vector(self : Doc, sv : Array[(Int32, Int32)]) -> Unit {
       self.clocks[pair.0] = pair.1
     }
   }
+  let mine = match self.clocks.get(self.client) {
+    Some(v) => v
+    None => -1
+  }
+  if mine >= self.clock {
+    self.clock = mine + 1
+  }
 }
 
 ///|
@@ -235,6 +242,13 @@ pub fn Doc::adopt_state_vector(self : Doc, sv : Array[(Int32, Int32)]) -> Unit {
   self.clocks.clear()
   for pair in sv {
     self.clocks.set(pair.0, pair.1)
+  }
+  let mine = match self.clocks.get(self.client) {
+    Some(v) => v
+    None => -1
+  }
+  if mine >= self.clock {
+    self.clock = mine + 1
   }
 }
 

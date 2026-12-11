@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "HanserWeek/moonweave/examples/offline-notes"
+
+import {
+  "HanserWeek/moonweave/codec",
+  "HanserWeek/moonweave/crdt",
+}
+
+// Values
+pub fn exchange(@crdt.Doc, @crdt.Doc) -> Unit
+
+pub fn open_note(String) -> @crdt.Doc raise @codec.CodecError
+
+pub fn parse_id(String) -> Int32
+
+pub fn replica_key() -> String
+
+pub fn stamp(@crdt.Doc, Int32) -> Unit
+
+pub fn summary(@crdt.Doc) -> String
+
+pub fn usage() -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
