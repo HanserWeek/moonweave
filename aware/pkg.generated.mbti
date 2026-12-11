@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "HanserWeek/moonweave/aware"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const KIND_AWARE : Int32 = 2
+
+pub const MAGIC_0 : Int32 = 0x4D
+
+pub const MAGIC_1 : Int32 = 0x57
+
+pub const VERSION : Int32 = 1
+
+pub fn is_aware_frame(Array[Byte]) -> Bool
+
+// Errors
+pub suberror AwareError {
+  Truncated
+  BadMagic
+  BadVersion(Int32)
+  BadKind(Int32)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Peer {
+  client : Int32
+  name : String
+  color : Int32
+  cursor : Int32
+  clock : Int32
+}
+pub fn Peer::new(Int32, String, Int32, Int32, Int32) -> Self
+
+pub struct Presence {
+  peers : Map[Int32, Peer]
+}
+pub fn Presence::apply(Self, Peer) -> Bool
+pub fn Presence::count(Self) -> Int32
+pub fn Presence::decode(Array[Byte]) -> Self raise AwareError
+pub fn Presence::drop(Self, Int32) -> Bool
+pub fn Presence::encode(Self) -> Array[Byte]
+pub fn Presence::get(Self, Int32) -> Peer?
+pub fn Presence::list(Self) -> Array[Peer]
+pub fn Presence::merge(Self, Self) -> Int32
+pub fn Presence::new() -> Self
+pub fn Presence::next_clock(Self, Int32) -> Int32
+pub fn Presence::prune(Self, Array[Int32]) -> Int32
+pub fn Presence::summary(Self) -> String
+
+// Type aliases
+
+// Traits

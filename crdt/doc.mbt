@@ -41,6 +41,14 @@ pub struct Doc {
   /// Visible character count, kept in step with `integrate_ins` /
   /// `integrate_del` so typing does not walk the whole order per keystroke.
   mut visible : Int32
+  /// Local edit history for undo/redo, see `undo.mbt`. Only operations this
+  /// replica produced are recorded: undoing somebody else's typing is not an
+  /// edit, it is a delete, and the user has to ask for it explicitly.
+  undo_stack : Array[Action]
+  redo_stack : Array[Action]
+  /// `false` while the undo machinery itself is generating operations, so an
+  /// undo does not record the inverse of its own inverse.
+  mut recording : Bool
 }
 
 ///|
@@ -60,6 +68,9 @@ pub fn Doc::new(client : Int32) -> Doc {
     meta: Map([]),
     pending: [],
     visible: 0,
+    undo_stack: [],
+    redo_stack: [],
+    recording: true,
   }
 }
 
@@ -225,6 +236,7 @@ pub fn Doc::insert(self : Doc, pos : Int32, text : String) -> Array[Op] {
     ops.push(Op::Ins(ins))
     origin = Some(ins.id)
   }
+  self.record_add(ops)
   ops
 }
 
@@ -238,17 +250,33 @@ pub fn Doc::delete(self : Doc, pos : Int32, count : Int32) -> Array[Op] {
   }
   let p = if pos < 0 { 0 } else { pos }
   let mut n = 0
+  let removed : Array[RmSlot] = []
   while n < count {
     let idx = self.visible_index(p)
     if idx == -1 {
       break
     }
     let target = self.slab[idx].id
+    // Anchors are captured before the tombstone is installed: they are the
+    // neighbour identifiers a later undo has to re-anchor on, and they stay
+    // valid forever because nothing is ever removed from the order.
+    let left_of = if self.slab[idx].left == -1 {
+      None
+    } else {
+      Some(self.slab[self.slab[idx].left].id)
+    }
+    let right_of = if self.slab[idx].right == -1 {
+      None
+    } else {
+      Some(self.slab[self.slab[idx].right].id)
+    }
     let del : DeleteOp = { target, by: self.next_id(), }
     let _ = self.integrate_del(del)
     ops.push(Op::Del(del))
+    removed.push({ id: target, left: left_of, right: right_of, })
     n += 1
   }
+  self.record_remove(removed)
   ops
 }
 

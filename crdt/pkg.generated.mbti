@@ -15,6 +15,17 @@ pub fn op_meta(String, String, Int32, Int32) -> Op
 // Errors
 
 // Types and methods
+pub enum Action {
+  Add(Array[AddSlot])
+  Remove(Array[RmSlot])
+}
+
+pub struct AddSlot {
+  id : OpId
+  origin : OpId?
+  right_origin : OpId?
+}
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct DeleteOp {
   target : OpId
@@ -35,14 +46,21 @@ pub struct Doc {
   meta : Map[String, MetaOp]
   pending : Array[Op]
   mut visible : Int32
+  undo_stack : Array[Action]
+  redo_stack : Array[Action]
+  mut recording : Bool
 }
 pub fn Doc::apply_batch(Self, Array[Op]) -> Int32
 pub fn Doc::apply_op(Self, Op) -> Bool
+pub fn Doc::can_redo(Self) -> Bool
+pub fn Doc::can_undo(Self) -> Bool
 pub fn Doc::char_at(Self, Int32) -> Char?
 pub fn Doc::check_invariants(Self) -> Bool
+pub fn Doc::clear_history(Self) -> Unit
 pub fn Doc::delete(Self, Int32, Int32) -> Array[Op]
 pub fn Doc::fingerprint(Self) -> String
 pub fn Doc::flush_pending(Self) -> Int32
+pub fn Doc::history(Self) -> String
 pub fn Doc::insert(Self, Int32, String) -> Array[Op]
 pub fn Doc::insert_char(Self, Int32, Char) -> Array[Op]
 pub fn Doc::lamport(Self) -> Int32
@@ -57,12 +75,16 @@ pub fn Doc::ops(Self) -> Array[Op]
 pub fn Doc::ops_since(Self, Array[(Int32, Int32)]) -> Array[Op]
 pub fn Doc::order(Self) -> Array[String]
 pub fn Doc::pending(Self) -> Int32
+pub fn Doc::redo(Self) -> Array[Op]
+pub fn Doc::redo_depth(Self) -> Int32
 pub fn Doc::replica(Self) -> Int32
 pub fn Doc::set_meta(Self, String, String) -> Op
 pub fn Doc::state_vector(Self) -> Array[(Int32, Int32)]
 pub fn Doc::text(Self) -> String
 pub fn Doc::tombstones(Self) -> Int32
 pub fn Doc::type_text(Self, Int32, String) -> Array[Op]
+pub fn Doc::undo(Self) -> Array[Op]
+pub fn Doc::undo_depth(Self) -> Int32
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct InsertOp {
@@ -109,6 +131,12 @@ pub(all) struct OpId {
   seq : Int32
 }
 pub fn OpId::new(Int32, Int32) -> Self
+
+pub struct RmSlot {
+  id : OpId
+  left : OpId?
+  right : OpId?
+}
 
 pub struct SplitMix {
   mut state : UInt64
