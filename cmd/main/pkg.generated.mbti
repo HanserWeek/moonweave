@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "HanserWeek/moonweave/cmd/main"
+
+// Values
+
+// Errors
+
+// Types and methods
+type BenchRow
+
+// Type aliases
+
+// Traits

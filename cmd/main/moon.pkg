@@ -1,0 +1,9 @@
+pkgtype(kind: "executable")
+
+import {
+  "HanserWeek/moonweave/crdt",
+  "HanserWeek/moonweave/codec",
+  "HanserWeek/moonweave/session",
+  "moonbitlang/core/env",
+  "moonbitlang/core/bench" @benchmark,
+}

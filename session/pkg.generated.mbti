@@ -1,0 +1,38 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "HanserWeek/moonweave/session"
+
+import {
+  "HanserWeek/moonweave/crdt",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Session {
+  name : String
+  peers : Array[String]
+  docs : Map[String, @crdt.Doc]
+  mut frames : Int32
+  mut bytes : Int32
+  log : Array[String]
+}
+pub fn Session::converged(Self) -> Bool
+pub fn Session::delete(Self, String, Int32, Int32) -> Unit
+pub fn Session::history(Self) -> Array[String]
+pub fn Session::join(Self, String, Int32) -> Unit
+pub fn Session::name(Self) -> String
+pub fn Session::new(String) -> Self
+pub fn Session::peer(Self, String) -> @crdt.Doc
+pub fn Session::peers(Self) -> Array[String]
+pub fn Session::report(Self) -> String
+pub fn Session::set_meta(Self, String, String, String) -> Unit
+pub fn Session::stats(Self) -> (Int32, Int32)
+pub fn Session::sync(Self, String, String) -> Int32
+pub fn Session::sync_all(Self) -> Int32
+pub fn Session::type_text(Self, String, Int32, String) -> Unit
+
+// Type aliases
+
+// Traits

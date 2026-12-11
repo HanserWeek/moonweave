@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "HanserWeek/moonweave"
+
+import {
+  "HanserWeek/moonweave/crdt",
+  "HanserWeek/moonweave/session",
+}
+
+// Values
+pub fn absorb(String) -> @crdt.Doc?
+
+pub fn pull(@crdt.Doc, @crdt.Doc) -> Int32
+
+pub fn room(String, Array[String]) -> @session.Session
+
+pub fn share(@crdt.Doc) -> String
+
+pub fn sync_all(Array[@crdt.Doc]) -> Int32
+
+pub fn sync_pair(@crdt.Doc, @crdt.Doc) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
