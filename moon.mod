@@ -3,7 +3,7 @@
 
 name = "HanserWeek/moonweave"
 
-version = "0.3.0"
+version = "0.3.1"
 
 readme = "README.md"
 
@@ -21,4 +21,4 @@ keywords = [
 
 preferred_target = "wasm"
 
-description = "MoonWeave: a local-first collaborative text engine in MoonBit 鈥?YATA sequence CRDT, state-vector delta sync, compact binary wire protocol."
+description = "MoonWeave: a local-first collaborative text engine in MoonBit - YATA sequence CRDT, op-set delta sync, compact binary wire protocol, browser demo."

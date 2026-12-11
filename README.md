@@ -5,7 +5,7 @@
 [![check](https://github.com/HanserWeek/moonweave/actions/workflows/stable_check.yml/badge.svg)](https://github.com/HanserWeek/moonweave/actions/workflows/stable_check.yml)
 [![release](https://img.shields.io/github/v/release/HanserWeek/moonweave)](https://github.com/HanserWeek/moonweave/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-76%20passing-brightgreen.svg)](README.md#测试)
+[![tests](https://img.shields.io/badge/tests-78%20passing-brightgreen.svg)](README.md#测试)
 [![wire](https://img.shields.io/badge/wire-1.1%20byte%2Fchar-informational.svg)](docs/WIRE.md)
 
 > 一句话：两个人断网各写一段，重连后文本自动合并成同一份，不需要服务器裁决，也不需要"最后写入者获胜"这种会丢字的策略。
@@ -50,7 +50,7 @@ MoonWeave 走 local-first 路线：**每次按键就是一条不可变的操作�
 ```bash
 git clone https://github.com/HanserWeek/moonweave
 cd moonweave
-moon test                    # 76 个测试
+moon test                    # 78 个测试
 moon run cmd/main -- demo    # 三副本离线编辑 → 重连合并
 moon run cmd/main -- wire    # 线格式体积与往返校验
 moon run cmd/main -- chaos   # 50 个随机分区种子的收敛压测
@@ -258,7 +258,7 @@ op = TAG_INSERT | TAG_DELETE | TAG_META | TAG_RUN | TAG_DELRUN  + 载荷
 ## 测试
 
 ```
-moon test          # 76 个测试全绿
+moon test          # 78 个测试全绿
 ```
 
 | 层次 | 覆盖内容 |
@@ -270,7 +270,7 @@ moon test          # 76 个测试全绿
 | 属性模糊 | 4 副本 × 120 步随机编辑/撤销/快照/部分投递 × 200 组种子，每组再验 24 种投递顺序（`cmd/main/fuzz.mbt`） |
 | 回归 | 模糊测试抓到的三个顺序依赖缺陷，各自压成 5 行可读用例（`crdt/regress_test.mbt`） |
 | 编解码 | 空帧、全类型帧、快照往返、逐字节损坏、随机字节、逐前缀截断 —— 只允许返回错误 |
-| 线格式 | 148 字符段落往返后文本与指纹一致 |
+| 线格式 | 148 字符段落往返后文本与指纹一致；`golden_test.mbt` 用两条 hex 快照钉住 `version = 1` 的字节布局，改编码器不改版本号就变红 |
 | 端到端 | 门面 `sync_pair` / `share`+`absorb` / `room`，以及 `chaos` 50 个分区种子 |
 
 失败即抛弃：任何一条不收敛，`moon test` 与 CI 直接红。
