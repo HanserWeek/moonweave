@@ -10,6 +10,8 @@
 
 > 一句话：两个人断网各写一段，重连后文本自动合并成同一份，不需要服务器裁决，也不需要"最后写入者获胜"这种会丢字的策略。
 
+**[▶ 在线试一试](https://hanserweek.github.io/moonweave/)** —— 浏览器里两个副本并排，点"断开网络"各写一段，再"恢复连接"看它们合并。页面里跑的合并逻辑是 MoonBit 编译成 JavaScript 的同一份代码。
+
 ---
 
 ## 为什么做这个
@@ -66,9 +68,7 @@ test "two replicas merge after being offline" {
 }
 ```
 
-## 演示输出（真实抓取）
-
-`moon run cmd/main -- demo`：三个副本共同写完一段话，然后**全部断网**各自编辑，再重连。
+## 演示输出（真实抓取）`moon run cmd/main -- demo`：三个副本共同写完一段话，然后**全部断网**各自编辑，再重连。
 
 ```text
 --- after the shared paragraph ---
@@ -230,6 +230,7 @@ crdt/      Doc / Item / Op / 集成与待定队列 / 顺序无关性测试
 codec/     varint / 编码 / 解码 / hex / 模糊测试
 session/   房间、同步调度、统计报告
 cmd/main/  demo · wire · chaos · bench · trace
+web/       浏览器 demo：两个副本 + 断网开关，MoonBit 编译到 JS 后驱动 DOM
 docs/      算法与线格式深入说明
 ```
 

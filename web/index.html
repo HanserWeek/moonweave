@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MoonWeave · 断网也能合并的协同文本</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0d12;
+        --panel: #141822;
+        --panel-2: #1b2130;
+        --line: #262d3d;
+        --ink: #e8ecf5;
+        --muted: #8792a8;
+        --alice: #7c9cff;
+        --bob: #43d3b4;
+        --warn: #f0b45f;
+        --bad: #ef6a6a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background:
+          radial-gradient(1100px 620px at 12% -12%, rgba(124, 156, 255, 0.16), transparent 62%),
+          radial-gradient(900px 520px at 92% 4%, rgba(67, 211, 180, 0.13), transparent 60%),
+          var(--bg);
+        color: var(--ink);
+        font: 15px/1.6 "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+        min-height: 100vh;
+      }
+      .wrap { max-width: 1180px; margin: 0 auto; padding: 40px 24px 64px; }
+      header { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; justify-content: space-between; }
+      h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: -0.4px; }
+      h1 span { color: var(--alice); }
+      .lede { color: var(--muted); margin: 0; max-width: 620px; }
+      .chips { display: flex; gap: 10px; flex-wrap: wrap; }
+      .chip {
+        display: inline-flex; align-items: center; gap: 8px;
+        background: var(--panel); border: 1px solid var(--line);
+        border-radius: 999px; padding: 7px 14px; font-size: 13px; color: var(--muted);
+      }
+      .chip b { color: var(--ink); font-weight: 600; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 3px rgba(239, 106, 106, 0.18); }
+      .dot.live { background: var(--bob); box-shadow: 0 0 0 3px rgba(67, 211, 180, 0.18); }
+      #badge { color: var(--bad); }
+      #badge.ok { color: var(--bob); }
+      #badge.bad { color: var(--bad); }
+
+      .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin: 26px 0 18px; }
+      button {
+        font: inherit; font-size: 13.5px; cursor: pointer;
+        background: var(--panel-2); color: var(--ink);
+        border: 1px solid var(--line); border-radius: 10px; padding: 9px 15px;
+        transition: border-color 0.15s ease, transform 0.08s ease, background 0.15s ease;
+      }
+      button:hover { border-color: #3c4a6b; }
+
+      button:active { transform: translateY(1px); }
+      button.primary { background: linear-gradient(180deg, #6d8cff, #5570e6); border-color: #6d8cff; color: #0b0d12; font-weight: 600; }
+      button.ghost { background: transparent; }
+
+      .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+      @media (max-width: 880px) { .panes { grid-template-columns: 1fr; } }
+      .pane { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+      .pane header { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+      .who { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+      .avatar { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #0b0d12; }
+      .a .avatar { background: var(--alice); }
+      .b .avatar { background: var(--bob); }
+      .pane textarea {
+        width: 100%; min-height: 210px; resize: vertical;
+        background: transparent; border: 0; outline: none; color: var(--ink);
+        font: 14.5px/1.75 "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+        padding: 16px; flex: 1;
+      }
+      .pane footer { padding: 10px 16px; border-top: 1px solid var(--line); display: flex; gap: 12px; justify-content: space-between; color: var(--muted); font-size: 12.5px; }
+      .fp { font-family: "JetBrains Mono", Consolas, monospace; color: var(--muted); }
+
+      section.card { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+      section.card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin: 0 0 12px; }
+      #hex { width: 100%; min-height: 84px; resize: vertical; background: #0e1218; color: #a9b6d0; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: 12.5px/1.6 "JetBrains Mono", Consolas, monospace; word-break: break-all; }
+      .hint { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+      .keys { color: var(--muted); font-size: 12.5px; margin-top: 14px; }
+      code { background: #0e1218; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: 12.5px; }
+      footer.page { color: var(--muted); font-size: 12.5px; margin-top: 28px; display: flex; gap: 16px; flex-wrap: wrap; }
+      footer.page a { color: var(--alice); text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>Moon<span>Weave</span></h1>
+          <p class="lede">
+            两个副本，各自编辑。断开网络时两边随意写，恢复连接后自动合并成同一份文本 ——
+            没有服务器裁决，也没有“最后写入者获胜”。下面所有合并逻辑都是 MoonBit 编译到 JavaScript 后跑的。
+          </p>
+        </div>
+        <div class="chips">
+          <span class="chip"><span class="dot" id="netdot"></span><span id="net">网络：已连接</span></span>
+          <span class="chip" id="badge">已收敛 ✓</span>
+          <span class="chip" id="wire">同步 0 帧 · 0 字节 · 0 轮</span>
+        </div>
+      </header>
+
+      <div class="toolbar">
+        <button class="primary" id="btnNet">断开网络</button>
+        <button id="btnSync">同步一次</button>
+        <button id="btnDemo">离线各写一句</button>
+        <button class="ghost" id="btnShare">导出快照</button>
+        <button class="ghost" id="btnLoad">导入为 Bob</button>
+        <button class="ghost" id="btnReset">重置</button>
+      </div>
+
+      <div class="panes">
+        <div class="pane a">
+          <header>
+            <span class="who"><span class="avatar">A</span>Alice · 副本 1</span>
+            <span class="fp" id="fpA">--------</span>
+          </header>
+          <textarea id="paneA" spellcheck="false"></textarea>
+          <footer><span id="statA">字符 0 · 墓碑 0 · 待定 0</span><span>editing</span></footer>
+        </div>
+        <div class="pane b">
+          <header>
+            <span class="who"><span class="avatar">B</span>Bob · 副本 2</span>
+            <span class="fp" id="fpB">--------</span>
+          </header>
+          <textarea id="paneB" spellcheck="false"></textarea>
+          <footer><span id="statB">字符 0 · 墓碑 0 · 待定 0</span><span>editing</span></footer>
+        </div>
+      </div>
+
+      <section class="card">
+        <h2>快照分享</h2>
+        <textarea id="hex" spellcheck="false" placeholder="点“导出快照”得到整份文档的十六进制编码；把任意一段合法快照粘贴进来，点“导入为 Bob”即可还原成一个新副本。"></textarea>
+        <p class="hint" id="hexinfo">快照 = 状态向量 + 全部操作，自带校验，导入时不需要服务器。</p>
+      </section>
+
+      <div class="keys">
+        试试：<code>断开网络</code> → 两个窗格各写一段 → <code>恢复连接</code>。字符数、墓碑数、待定队列和指纹都会同步更新。
+      </div>
+
+      <footer class="page">
+        <span>MoonWeave 0.2.0 · Apache-2.0</span>
+        <a href="https://github.com/HanserWeek/moonweave">源码与文档</a>
+        <a href="https://github.com/HanserWeek/moonweave/blob/main/docs/ALGORITHM.md">算法说明</a>
+        <a href="https://github.com/HanserWeek/moonweave/blob/main/docs/WIRE.md">线格式</a>
+      </footer>
+    </div>
+    <script type="module" src="./web.js"></script>
+  </body>
+</html>
