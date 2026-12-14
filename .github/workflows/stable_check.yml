@@ -18,7 +18,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The Windows image occasionally fails this download; retry inside the job
+      # instead of turning a registry hiccup into a red build.
       - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+        continue-on-error: true
+        id: toolchain_first
+
+      - name: Install MoonBit toolchain (retry)
+        if: steps.toolchain_first.outcome == 'failure'
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+        continue-on-error: true
+        id: toolchain_second
+
+      - name: Install MoonBit toolchain (last try)
+        if: steps.toolchain_first.outcome == 'failure' && steps.toolchain_second.outcome == 'failure'
         uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
 
       - name: moon version
