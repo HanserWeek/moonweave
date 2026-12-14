@@ -2,7 +2,7 @@
 
 **MoonWeave：MoonBit 协同文本引擎（YATA 序列 CRDT + 增量同步）**
 
-版本 0.9.0（mooncakes 已发布）· 仓库提交 0005e6f · 2026-12-14
+版本 0.9.0（mooncakes 已发布）· 2026-12-14
 
 ## 一、基本信息
 
@@ -42,7 +42,7 @@ README 含：项目目标、一行安装（moon add）、在线试玩、快速�
 
 ### 5. 使用持续集成并覆盖检查、构建、测试
 
-GitHub Actions 三条流水线：stable_check.yml（ubuntu / macos / windows 三平台 × moon check --deny-warn + moon build + moon test，含 --release 与接口漂移检查）、pages.yml（构建浏览器演示并部署）、release.yml（推送 tag 自动生成发布说明）。最近一次全绿：check #34、pages #32。
+GitHub Actions 三条流水线：stable_check.yml（ubuntu / macos / windows 三平台 × moon check --deny-warn + moon build + moon test，含 --release 与接口漂移检查）、pages.yml（构建浏览器演示并部署）、release.yml（推送 tag 自动生成发布说明）。最近一次全绿：check #37、pages #35。
 
 ### 6. 提供至少一个可运行示例或最小使用样例
 
@@ -85,7 +85,7 @@ examples/offline-notes：三个副本断网各自记笔记、重连合并的最�
 
 下图上半部分是浏览器里两个副本（网络已断开、指纹一致、两边正文完全相同），下半部分是 moon run cmd/main -- bench 的实测输出。仓库内 docs/demo.jpg 与 docs/screens/*.png 是同一批流程的逐步截图。
 
-![证据](evidence.png)
+![证据](https://raw.githubusercontent.com/HanserWeek/moonweave/main/docs/evidence.png)
 
 ## 七、移植或参考说明
 

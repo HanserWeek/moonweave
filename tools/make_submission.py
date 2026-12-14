@@ -23,7 +23,7 @@ MUTED = RGBColor(0x64, 0x74, 0x8B)
 
 TITLE = "MoonBit 开源大赛 · 项目申报书"
 SUBTITLE = "MoonWeave：MoonBit 协同文本引擎（YATA 序列 CRDT + 增量同步）"
-VERSION_LINE = "版本 0.9.0（mooncakes 已发布）· 仓库提交 0005e6f · 2026-12-14"
+VERSION_LINE = "版本 0.9.0（mooncakes 已发布）· 2026-12-14"
 
 BASIC = [
     ("项目名称", "MoonWeave：MoonBit 协同文本引擎（YATA 序列 CRDT + 增量同步）"),
@@ -73,7 +73,7 @@ REQUIREMENTS = [
         "5. 使用持续集成并覆盖检查、构建、测试",
         "GitHub Actions 三条流水线：stable_check.yml（ubuntu / macos / windows 三平台 × moon check --deny-warn + "
         "moon build + moon test，含 --release 与接口漂移检查）、pages.yml（构建浏览器演示并部署）、"
-        "release.yml（推送 tag 自动生成发布说明）。最近一次全绿：check #34、pages #32。",
+        "release.yml（推送 tag 自动生成发布说明）。最近一次全绿：check #37、pages #35。",
     ),
     (
         "6. 提供至少一个可运行示例或最小使用样例",
@@ -235,7 +235,7 @@ def build_markdown() -> str:
     out += ["", "## 五、技术亮点（评审关注点）", ""]
     for index, (name, detail) in enumerate(HIGHLIGHTS, start=1):
         out.append(f"{index}. **{name}**：{detail}")
-    out += ["", "## 六、证据", "", EVIDENCE, "", "![证据](evidence.png)", "", "## 七、移植或参考说明", ""]
+    out += ["", "## 六、证据", "", EVIDENCE, "", "![证据](https://raw.githubusercontent.com/HanserWeek/moonweave/main/docs/evidence.png)", "", "## 七、移植或参考说明", ""]
     for label, value in PORTING:
         out.append(f"- **{label}**：{value}")
     out += ["", "## 八、复现步骤", "", "```bash"]
