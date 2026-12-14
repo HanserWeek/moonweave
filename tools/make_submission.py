@@ -27,8 +27,8 @@ VERSION_LINE = "版本 0.9.0（mooncakes 已发布）· 仓库提交 0005e6f · 
 
 BASIC = [
     ("项目名称", "MoonWeave：MoonBit 协同文本引擎（YATA 序列 CRDT + 增量同步）"),
-    ("参赛者", "[参赛者姓名]"),
-    ("联系方式", "[手机号 / 邮箱]"),
+    ("参赛者", "刘哲"),
+    ("联系方式", "18815309966 / 3075395620@qq.com"),
     ("GitHub 仓库", "https://github.com/HanserWeek/moonweave"),
     ("在线演示", "https://hanserweek.github.io/moonweave/"),
     ("mooncakes", "moon add HanserWeek/moonweave（版本 0.9.0）"),
@@ -263,7 +263,7 @@ def main() -> int:
 
     note = document.add_paragraph()
     note.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    set_font(note.add_run("紫色方括号内为待填个人信息；第三节按报名要求逐条对照，可直接对应初审清单。"), size=9, color=MUTED)
+    set_font(note.add_run("第三节按报名要求逐条对照，可直接对应初审清单。"), size=9, color=MUTED)
 
     add_heading(document, "一、基本信息")
     add_pairs(document, BASIC)

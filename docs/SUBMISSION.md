@@ -7,8 +7,8 @@
 ## 一、基本信息
 
 - **项目名称**：MoonWeave：MoonBit 协同文本引擎（YATA 序列 CRDT + 增量同步）
-- **参赛者**：[参赛者姓名]
-- **联系方式**：[手机号 / 邮箱]
+- **参赛者**：刘哲
+- **联系方式**：18815309966 / 3075395620@qq.com
 - **GitHub 仓库**：https://github.com/HanserWeek/moonweave
 - **在线演示**：https://hanserweek.github.io/moonweave/
 - **mooncakes**：moon add HanserWeek/moonweave（版本 0.9.0）
