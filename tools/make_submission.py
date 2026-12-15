@@ -73,7 +73,7 @@ REQUIREMENTS = [
         "5. 使用持续集成并覆盖检查、构建、测试",
         "GitHub Actions 三条流水线：stable_check.yml（ubuntu / macos / windows 三平台 × moon check --deny-warn + "
         "moon build + moon test，含 --release 与接口漂移检查）、pages.yml（构建浏览器演示并部署）、"
-        "release.yml（推送 tag 自动生成发布说明）。最近一次全绿：check #37、pages #35。",
+        "release.yml（推送 tag 自动生成发布说明）。最近一次全绿：check #39、pages #37。",
     ),
     (
         "6. 提供至少一个可运行示例或最小使用样例",
